@@ -1,754 +1,1561 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TXT／HTML 簡繁字形轉換工具</title>
-<style>
-  :root {
-    color-scheme: light;
-    --bg: #f3f6fb;
-    --panel: #ffffff;
-    --text: #202b3c;
-    --muted: #64748b;
-    --line: #d9e2ef;
-    --accent: #4f63d8;
-    --accent-hover: #3d4fbd;
-    --original-bg: #fff8eb;
-    --original-line: #e8c98d;
-    --original-ink: #895d16;
-    --result-bg: #eefaf5;
-    --result-line: #9fd8c1;
-    --result-ink: #167252;
-    --shadow: 0 10px 28px rgba(31, 48, 79, .07);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --bg: #101722;
-      --panel: #192332;
-      --text: #e8eef8;
-      --muted: #a1aec2;
-      --line: #344257;
-      --accent: #8796ff;
-      --accent-hover: #a0acff;
-      --original-bg: #30291d;
-      --original-line: #79613a;
-      --original-ink: #f0cb83;
-      --result-bg: #172f2b;
-      --result-line: #397c68;
-      --result-ink: #8be0bf;
-      --shadow: 0 10px 28px rgba(0, 0, 0, .18);
-    }
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; padding: 30px 16px 48px;
-    background: radial-gradient(ellipse at top, color-mix(in srgb, var(--accent) 7%, var(--bg)), var(--bg) 55%);
-    color: var(--text);
-    font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
-    line-height: 1.65;
-  }
-  main { width: min(1120px, 100%); margin: 0 auto; }
-  h1 { margin: 0 0 8px; font-size: clamp(1.55rem, 4vw, 2.2rem); line-height: 1.3; letter-spacing: .01em; }
-  .intro { margin: 0 0 24px; color: var(--muted); line-height: 1.8; }
-  .panel {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
-    padding: clamp(16px, 3vw, 24px); margin: 16px 0; box-shadow: var(--shadow);
-  }
-  .field-label { display: block; font-weight: 750; margin-bottom: 12px; font-size: 1.03rem; }
-  .dropzone {
-    display: block; border: 2px dashed var(--line); border-radius: 15px; padding: 27px 16px;
-    text-align: center; cursor: pointer; background: color-mix(in srgb, var(--accent) 3%, var(--panel));
-    transition: border-color .18s, background .18s, transform .18s;
-  }
-  .dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
-  .dropzone:active { transform: scale(.995); }
-  .dropzone strong { display: block; margin-bottom: 5px; font-size: 1.02rem; }
-  .muted { color: var(--muted); font-size: .92rem; }
-  input[type=file] { display: none; }
-  input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 17px; height: 17px; flex: 0 0 auto; }
-  .filename { margin-top: 12px; overflow-wrap: anywhere; font-size: .93rem; }
-  .input-mode { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
-  .input-mode button { flex: 1 1 150px; }
-  .input-mode button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .text-entry { width: 100%; min-height: 220px; resize: vertical; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; line-height: 1.7; }
-  .text-entry:focus { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
-  .options { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-top: 16px; }
-  .options label { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; }
-  .options label:has(input[type=checkbox]) { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--accent) 4%, var(--panel)); }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
-  button {
-    border: 1px solid var(--line); border-radius: 11px; padding: 11px 16px; font: inherit;
-    font-weight: 700; cursor: pointer; background: var(--panel); color: var(--text);
-    transition: background .15s, border-color .15s, transform .15s;
-  }
-  button:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
-  button.primary { background: var(--accent); color: white; border-color: var(--accent); }
-  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-  button:disabled { opacity: .45; cursor: not-allowed; }
-  .status { min-height: 1.5em; margin-top: 14px; color: var(--muted); overflow-wrap: anywhere; }
-  .notice { font-size: .91rem; color: var(--muted); line-height: 1.75; }
-  .preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
-  .preview-column { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: var(--panel); }
-  .preview-heading { display: flex; align-items: center; gap: 9px; font-weight: 800; padding: 12px 14px; margin: 0; border-bottom: 1px solid var(--line); }
-  .preview-heading::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
-  .preview-column:first-child { border-color: var(--original-line); }
-  .preview-column:first-child .preview-heading { background: var(--original-bg); color: var(--original-ink); border-bottom-color: var(--original-line); }
-  .preview-column:first-child .preview-heading::before { background: var(--original-ink); }
-  .preview-column:last-child { border-color: var(--result-line); }
-  .preview-column:last-child .preview-heading { background: var(--result-bg); color: var(--result-ink); border-bottom-color: var(--result-line); }
-  .preview-column:last-child .preview-heading::before { background: var(--result-ink); }
-  .preview { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 220px; max-height: 480px; overflow: auto; padding: 15px; font-family: ui-monospace, SFMono-Regular, Consolas, "Noto Sans Mono CJK TC", monospace; font-size: .9rem; line-height: 1.8; tab-size: 4; }
-  .preview-column:first-child .preview { background: color-mix(in srgb, var(--original-bg) 38%, var(--panel)); }
-  .preview-column:last-child .preview { background: color-mix(in srgb, var(--result-bg) 38%, var(--panel)); }
-  .web-preview { display: block; width: 100%; height: 480px; border: 0; background: #fff; color-scheme: light; }
-  #stats { margin-top: 13px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 5%, var(--panel)); }
-  #vocabularyPanel { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--accent) 3%, var(--panel)); }
-  .term-list { margin: 10px 0 0; padding-left: 1.5rem; line-height: 1.85; }
-  .term-list li { overflow-wrap: anywhere; padding: 2px 0; }
-  .hidden { display: none !important; }
-  footer { color: var(--muted); font-size: .85rem; text-align: center; margin-top: 24px; }
-  footer a { display: inline-block; color: var(--accent); font-weight: 700; text-underline-offset: 3px; }
-  footer a:hover { color: var(--accent-hover); }
-  @media (max-width: 680px) {
-    body { padding: 20px 11px 32px; }
-    .preview-grid { grid-template-columns: 1fr; }
-    .preview { min-height: 160px; max-height: 320px; }
-    .web-preview { height: 360px; }
-    .actions button { flex: 1 1 100%; }
-  }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TXT／HTML／EPUB 簡繁字形轉換工具</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f3f6fb;
+            --panel: #ffffff;
+            --text: #202b3c;
+            --muted: #64748b;
+            --line: #d9e2ef;
+            --accent: #4f63d8;
+            --accent-hover: #3d4fbd;
+            --original-bg: #fff8eb;
+            --original-line: #e8c98d;
+            --original-ink: #895d16;
+            --result-bg: #eefaf5;
+            --result-line: #9fd8c1;
+            --result-ink: #167252;
+            --shadow: 0 10px 28px rgba(31, 48, 79, .07);
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                color-scheme: dark;
+                --bg: #101722;
+                --panel: #192332;
+                --text: #e8eef8;
+                --muted: #a1aec2;
+                --line: #344257;
+                --accent: #8796ff;
+                --accent-hover: #a0acff;
+                --original-bg: #30291d;
+                --original-line: #79613a;
+                --original-ink: #f0cb83;
+                --result-bg: #172f2b;
+                --result-line: #397c68;
+                --result-ink: #8be0bf;
+                --shadow: 0 10px 28px rgba(0, 0, 0, .18);
+            }
+        }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            padding: 30px 16px 48px;
+            background: radial-gradient(ellipse at top, color-mix(in srgb, var(--accent) 7%, var(--bg)), var(--bg) 55%);
+            color: var(--text);
+            font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+            line-height: 1.65;
+        }
+        main {
+            width: min(1120px, 100%);
+            margin: 0 auto;
+        }
+        h1 {
+            margin: 0 0 8px;
+            font-size: clamp(1.55rem, 4vw, 2.2rem);
+            line-height: 1.3;
+            letter-spacing: .01em;
+        }
+        .intro {
+            margin: 0 0 24px;
+            color: var(--muted);
+            line-height: 1.8;
+        }
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: clamp(16px, 3vw, 24px);
+            margin: 16px 0;
+            box-shadow: var(--shadow);
+        }
+        .field-label {
+            display: block;
+            font-weight: 750;
+            margin-bottom: 12px;
+            font-size: 1.03rem;
+        }
+        .dropzone {
+            display: block;
+            border: 2px dashed var(--line);
+            border-radius: 15px;
+            padding: 27px 16px;
+            text-align: center;
+            cursor: pointer;
+            background: color-mix(in srgb, var(--accent) 3%, var(--panel));
+            transition: border-color .18s, background .18s, transform .18s;
+        }
+        .dropzone:hover, .dropzone.dragover {
+            border-color: var(--accent);
+            background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+        }
+        .dropzone:active {
+            transform: scale(.995);
+        }
+        .dropzone strong {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 1.02rem;
+        }
+        .muted {
+            color: var(--muted);
+            font-size: .92rem;
+        }
+        input[type=file] {
+            display: none;
+        }
+        input[type=checkbox], input[type=radio] {
+            accent-color: var(--accent);
+            width: 17px;
+            height: 17px;
+            flex: 0 0 auto;
+        }
+        .filename {
+            margin-top: 12px;
+            overflow-wrap: anywhere;
+            font-size: .93rem;
+        }
+        .input-mode {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 0 0 14px;
+        }
+        .input-mode button {
+            flex: 1 1 150px;
+        }
+        .input-mode button.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+        .text-entry {
+            width: 100%;
+            min-height: 220px;
+            resize: vertical;
+            padding: 14px;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: var(--panel);
+            color: var(--text);
+            font: inherit;
+            line-height: 1.7;
+        }
+        .text-entry:focus {
+            outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+            outline-offset: 1px;
+        }
+        .options {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px 18px;
+            margin-top: 16px;
+        }
+        .options label {
+            display: flex;
+            gap: 9px;
+            align-items: flex-start;
+            cursor: pointer;
+        }
+        .options label:has(input[type=checkbox]) {
+            padding: 12px 14px;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: color-mix(in srgb, var(--accent) 4%, var(--panel));
+        }
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        button {
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            padding: 11px 16px;
+            font: inherit;
+            font-weight: 700;
+            cursor: pointer;
+            background: var(--panel);
+            color: var(--text);
+            transition: background .15s, border-color .15s, transform .15s;
+        }
+        button:hover:not(:disabled) {
+            border-color: var(--accent);
+            transform: translateY(-1px);
+        }
+        button.primary {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+        }
+        button.primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+        }
+        button:disabled {
+            opacity: .45;
+            cursor: not-allowed;
+        }
+        .status {
+            min-height: 1.5em;
+            margin-top: 14px;
+            color: var(--muted);
+            overflow-wrap: anywhere;
+        }
+        .notice {
+            font-size: .91rem;
+            color: var(--muted);
+            line-height: 1.75;
+        }
+        .preview-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+            align-items: stretch;
+        }
+        .preview-column {
+            min-width: 0;
+            overflow: hidden;
+            border: 1px solid var(--line);
+            border-radius: 15px;
+            background: var(--panel);
+        }
+        .preview-heading {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            font-weight: 800;
+            padding: 12px 14px;
+            margin: 0;
+            border-bottom: 1px solid var(--line);
+        }
+        .preview-heading::before {
+            content: "";
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            flex: 0 0 auto;
+        }
+        .preview-column:first-child {
+            border-color: var(--original-line);
+        }
+        .preview-column:first-child .preview-heading {
+            background: var(--original-bg);
+            color: var(--original-ink);
+            border-bottom-color: var(--original-line);
+        }
+        .preview-column:first-child .preview-heading::before {
+            background: var(--original-ink);
+        }
+        .preview-column:last-child {
+            border-color: var(--result-line);
+        }
+        .preview-column:last-child .preview-heading {
+            background: var(--result-bg);
+            color: var(--result-ink);
+            border-bottom-color: var(--result-line);
+        }
+        .preview-column:last-child .preview-heading::before {
+            background: var(--result-ink);
+        }
+        .preview {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            min-height: 220px;
+            max-height: 480px;
+            overflow: auto;
+            padding: 15px;
+            font-family: ui-monospace, SFMono-Regular, Consolas, "Noto Sans Mono CJK TC", monospace;
+            font-size: .9rem;
+            line-height: 1.8;
+            tab-size: 4;
+        }
+        .preview-column:first-child .preview {
+            background: color-mix(in srgb, var(--original-bg) 38%, var(--panel));
+        }
+        .preview-column:last-child .preview {
+            background: color-mix(in srgb, var(--result-bg) 38%, var(--panel));
+        }
+        .web-preview {
+            display: block;
+            width: 100%;
+            height: 480px;
+            border: 0;
+            background: #fff;
+            color-scheme: light;
+        }
+        #stats {
+            margin-top: 13px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+        }
+        #vocabularyPanel {
+            padding: 16px;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: color-mix(in srgb, var(--accent) 3%, var(--panel));
+        }
+        .term-list {
+            margin: 10px 0 0;
+            padding-left: 1.5rem;
+            line-height: 1.85;
+        }
+        .term-list li {
+            overflow-wrap: anywhere;
+            padding: 2px 0;
+        }
+        .hidden {
+            display: none !important;
+        }
+        footer {
+            color: var(--muted);
+            font-size: .85rem;
+            text-align: center;
+            margin-top: 24px;
+        }
+        footer a {
+            display: inline-block;
+            color: var(--accent);
+            font-weight: 700;
+            text-underline-offset: 3px;
+        }
+        footer a:hover {
+            color: var(--accent-hover);
+        }
+        @media (max-width: 680px) {
+            body {
+                padding: 20px 11px 32px;
+            }
+            .preview-grid {
+                grid-template-columns: 1fr;
+            }
+            .preview {
+                min-height: 160px;
+                max-height: 320px;
+            }
+            .web-preview {
+                height: 360px;
+            }
+            .actions button {
+                flex: 1 1 100%;
+            }
+        }
+    </style>
 </head>
 <body>
-<main>
-  <h1>TXT／HTML 簡繁字形轉換工具</h1>
-  <p class="intro">將簡體中文 TXT 或 HTML 轉成繁體字形，保留原本用詞、標點、空白、換行與段落結構；HTML 只轉換內文文字，標籤與程式碼不更動。所有處理都在瀏覽器本機完成，不會上傳檔案。</p>
+    <main>
+        <h1>TXT／HTML／EPUB 簡繁字形轉換工具</h1>
+        <p class="intro">將簡體中文 TXT、HTML 或 EPUB 電子書轉成繁體字形，保留原本用詞、標點、空白、換行與段落結構；HTML 只轉換內文文字，標籤與程式碼不更動；EPUB 只轉換書中文字，圖片、字型、樣式表原封不動。所有處理都在瀏覽器本機完成，不會上傳檔案。</p>
+        <section class="panel"> <span class="field-label">1. 選擇檔案或輸入文字</span>
+            <div class="input-mode" role="group" aria-label="輸入方式"> <button type="button" id="fileModeBtn" class="active" aria-pressed="true">選擇檔案</button> <button type="button" id="textModeBtn" aria-pressed="false">直接貼上文字</button>
+            </div>
+            <div id="fileModePanel"> <label class="dropzone" id="dropzone" for="fileInput"> <strong>點擊選擇檔案，或將 TXT／HTML／EPUB 拖曳到這裡</strong> <span class="muted">接受 .txt、.html、.htm、.epub 檔案</span> </label> <input id="fileInput" type="file" accept=".txt,.html,.htm,.epub,text/plain,text/html,application/epub+zip">
+                <div id="filename" class="filename muted">尚未選擇檔案</div>
+            </div>
+            <div id="textModePanel" class="hidden"> <label class="field-label" for="textInput">貼上要轉換的簡體中文</label> <textarea id="textInput" class="text-entry" placeholder="在這裡貼上文字……"></textarea>
+                <p class="notice">貼上的文字只會在目前瀏覽器中處理，不會上傳。</p>
+            </div>
+            <div class="options" role="group" aria-label="轉換方向"> <label><input type="radio" name="direction" value="tw" checked> 簡體 → 繁體（台灣正體字形）</label>
+            </div>
+            <div class="options"> <label><input type="checkbox" id="convertVocabulary"> 同時轉換中國大陸用語為台灣常用用語</label>
+            </div>
+            <p class="notice">勾選後會在字形轉換完成後，套用常見詞彙對照表；未勾選時只轉字形，不改寫用詞。</p>
+            <div class="actions"> <button class="primary" id="convertBtn" disabled>轉換文字</button> <button id="downloadBtn" disabled>下載轉換後檔案</button> <button id="resetBtn">清除／重新選擇</button>
+            </div>
+            <div id="status" class="status" role="status" aria-live="polite"></div>
+        </section>
+        <section class="panel hidden" id="previewPanel"> <span class="field-label">2. 原文與轉換結果對照</span>
+            <div class="preview-grid">
+                <div class="preview-column">
+                    <div class="preview-heading">原始文件</div>
+                    <div id="originalPreview" class="preview"></div> <iframe id="originalFrame" class="web-preview hidden" sandbox="allow-same-origin" referrerpolicy="no-referrer" title="原始網頁預覽"></iframe>
+                </div>
+                <div class="preview-column">
+                    <div class="preview-heading">轉換後文件</div>
+                    <div id="preview" class="preview"></div> <iframe id="resultFrame" class="web-preview hidden" sandbox="allow-same-origin" referrerpolicy="no-referrer" title="轉換後網頁預覽"></iframe>
+                </div>
+            </div>
+            <div id="stats" class="muted" style="margin-top:10px"></div>
+            <section id="vocabularyPanel" class="hidden" style="margin-top:18px"> <span class="field-label">3. 本次實際轉換的詞彙</span>
+                <p class="notice">只列出這份文件中實際找到並替換的詞彙，並顯示出現次數。</p>
+                <ul id="vocabularyList" class="term-list"></ul>
+            </section>
+        </section>
+        <section class="panel"> <span class="field-label">轉換原則</span>
+            <ul class="notice">
+                <li>使用 OpenCC 的台灣正體字形字典；未勾選用語轉換時，只轉字形，不做「软件 → 軟體」這類用詞改寫。</li>
+                <li>勾選「中國大陸用語 → 台灣常用用語」後，會套用內建常見詞彙表，並列出本次實際替換的詞彙與次數。詞彙仍可能因語境而需人工校對。</li>
+                <li>保留原有標點、空格、空白行與換行，不重新排版。</li>
+                <li>若原文包含繁簡一對多或需依語境判斷的字，單純字形映射可能無法百分之百判定。</li>
+                <li>HTML 檔案只轉換標籤之間的文字（含網頁標題）；標籤、屬性（如 alt、title、placeholder）、註解、&lt;script&gt; 與 &lt;style&gt; 內容都維持原樣。</li>
+                <li>EPUB 只轉換章節內文、目錄、SVG 內的文字與書名、作者等書籍資訊；圖片、字型、CSS、檔名、連結與語言標記原樣保留。圖片裡的字（例如封面上的書名）不會轉換。</li>
+                <li>EPUB 預覽只顯示前段純文字，下載的檔案包含整本書；有 DRM 加密的電子書無法轉換。</li>
+                <li>轉換結果使用 UTF-8 編碼輸出；原本使用其他編碼的 HTML，會一併將編碼宣告改為 UTF-8，避免開啟後亂碼。</li>
+            </ul>
+        </section>
+        <footer>
+            <div><a href="https://github.com/756y/TXT-" target="_blank" rel="noopener noreferrer">GitHub 專案頁面</a></div>
+        </footer>
+    </main>
+    <!-- OpenCC 的繁簡字形映射資料；首次載入需網路，載入後本工具即能轉換當前檔案。 -->
+    <script>
+        (() => {
+            const $ = id => document.getElementById(id);
+            const fileInput = $('fileInput');
+            const dropzone = $('dropzone');
+            const filename = $('filename');
+            const status = $('status');
+            const convertBtn = $('convertBtn');
+            const downloadBtn = $('downloadBtn');
+            const resetBtn = $('resetBtn');
+            const previewPanel = $('previewPanel');
+            const preview = $('preview');
+            const originalPreview = $('originalPreview');
+            const originalFrame = $('originalFrame');
+            const resultFrame = $('resultFrame');
+            const stats = $('stats');
+            const convertVocabulary = $('convertVocabulary');
+            const vocabularyPanel = $('vocabularyPanel');
+            const vocabularyList = $('vocabularyList');
+            const fileModeBtn = $('fileModeBtn');
+            const textModeBtn = $('textModeBtn');
+            const fileModePanel = $('fileModePanel');
+            const textModePanel = $('textModePanel');
+            const textInput = $('textInput');
 
-  <section class="panel">
-    <span class="field-label">1. 選擇檔案或輸入文字</span>
-    <div class="input-mode" role="group" aria-label="輸入方式">
-      <button type="button" id="fileModeBtn" class="active" aria-pressed="true">選擇檔案</button>
-      <button type="button" id="textModeBtn" aria-pressed="false">直接貼上文字</button>
-    </div>
-    <div id="fileModePanel">
-    <label class="dropzone" id="dropzone" for="fileInput">
-      <strong>點擊選擇檔案，或將 TXT／HTML 拖曳到這裡</strong>
-      <span class="muted">接受 .txt、.html、.htm 檔案</span>
-    </label>
-    <input id="fileInput" type="file" accept=".txt,.html,.htm,text/plain,text/html">
-    <div id="filename" class="filename muted">尚未選擇檔案</div>
-    </div>
-    <div id="textModePanel" class="hidden">
-      <label class="field-label" for="textInput">貼上要轉換的簡體中文</label>
-      <textarea id="textInput" class="text-entry" placeholder="在這裡貼上文字……"></textarea>
-      <p class="notice">貼上的文字只會在目前瀏覽器中處理，不會上傳。</p>
-    </div>
+            let inputMode = 'file';
+            let selectedFile = null;
+            let originalText = '';
+            let convertedText = '';
+            let hadBOM = false;
+            let sourceEncoding = 'utf-8';
+            let newlineStyle = '\n';
+            let converterPromise = null;
+            let appliedVocabulary = [];
+            let epub = null; // 讀入的 EPUB：壓縮檔項目與要轉換的文字檔
+            let epubOutput = null; // 轉換後的 EPUB（Blob）
 
-    <div class="options" role="group" aria-label="轉換方向">
-      <label><input type="radio" name="direction" value="tw" checked> 簡體 → 繁體（台灣正體字形）</label>
-    </div>
-    <div class="options">
-      <label><input type="checkbox" id="convertVocabulary"> 同時轉換中國大陸用語為台灣常用用語</label>
-    </div>
-    <p class="notice">勾選後會在字形轉換完成後，套用常見詞彙對照表；未勾選時只轉字形，不改寫用詞。</p>
-    <div class="actions">
-      <button class="primary" id="convertBtn" disabled>轉換文字</button>
-      <button id="downloadBtn" disabled>下載轉換後檔案</button>
-      <button id="resetBtn">清除／重新選擇</button>
-    </div>
-    <div id="status" class="status" role="status" aria-live="polite"></div>
-  </section>
+            // OpenCC 字形轉換後的常見大陸用語 → 台灣用語對照。只在勾選時套用。
+            // 這是常用詞表，不可能涵蓋所有領域或語境；替換結果會在下方列出供人工核對。
+            const vocabularyMap = {
+                '软件': '軟體',
+                '硬件': '硬體',
+                '程序': '程式',
+                '信息': '資訊',
+                '数据': '資料',
+                '网络': '網路',
+                '互联网': '網際網路',
+                '鼠标': '滑鼠',
+                '键盘': '鍵盤',
+                '屏幕': '螢幕',
+                '显示器': '顯示器',
+                '打印机': '印表機',
+                '文件夹': '資料夾',
+                '文件': '檔案',
+                '视频': '影片',
+                '音频': '音訊',
+                '图片': '圖片',
+                '照片': '照片',
+                '默认': '預設',
+                '设置': '設定',
+                '配置': '設定',
+                '应用': '應用程式',
+                '应用程序': '應用程式',
+                '账号': '帳號',
+                '账户': '帳戶',
+                '用户名': '使用者名稱',
+                '密码': '密碼',
+                '登录': '登入',
+                '注销': '登出',
+                '注册': '註冊',
+                '下载': '下載',
+                '上传': '上傳',
+                '链接': '連結',
+                '网页': '網頁',
+                '网站': '網站',
+                '浏览器': '瀏覽器',
+                '搜索': '搜尋',
+                '查找': '尋找',
+                '信息栏': '資訊列',
+                '菜单': '選單',
+                '选项': '選項',
+                '界面': '介面',
+                '用户': '使用者',
+                '客户端': '用戶端',
+                '服务器': '伺服器',
+                '数据库': '資料庫',
+                '云端': '雲端',
+                '云服务': '雲端服務',
+                '移动硬盘': '外接硬碟',
+                '硬盘': '硬碟',
+                '内存': '記憶體',
+                '存储': '儲存',
+                '闪存': '快閃記憶體',
+                '充电宝': '行動電源',
+                '手机': '手機',
+                '智能手机': '智慧型手機',
+                '平板电脑': '平板電腦',
+                '笔记本电脑': '筆記型電腦',
+                '耳机': '耳機',
+                '无线': '無線',
+                '蓝牙': '藍牙',
+                '路由器': '路由器',
+                '打印': '列印',
+                '扫描': '掃描',
+                '快递': '宅配',
+                '外卖': '外送',
+                '出租车': '計程車',
+                '网约车': '叫車服務',
+                '公交车': '公車',
+                '地铁': '捷運',
+                '高铁': '高鐵',
+                '火车站': '火車站',
+                '小区': '社區',
+                '物业': '社區管理',
+                '身份证': '身分證',
+                '身份证号': '身分證字號',
+                '银行卡': '金融卡',
+                '信用卡': '信用卡',
+                '发票': '發票',
+                '小票': '收據',
+                '收银台': '收銀台',
+                '超市': '超市',
+                '便利店': '便利商店',
+                '快餐': '速食',
+                '外套': '外套',
+                '土豆': '馬鈴薯',
+                '西红柿': '番茄',
+                '番茄酱': '番茄醬',
+                '冰箱': '冰箱',
+                '空调': '冷氣',
+                '洗手间': '洗手間',
+                '卫生间': '廁所',
+                '垃圾桶': '垃圾桶',
+                '塑料': '塑膠',
+                '质量': '品質',
+                '品质': '品質',
+                '售后': '售後服務',
+                '客服': '客服',
+                '人工客服': '真人客服',
+                '工号': '員工編號',
+                '视频通话': '視訊通話',
+                '视频会议': '視訊會議',
+                '直播': '直播',
+                '弹幕': '留言彈幕',
+                '评论区': '留言區',
+                '点赞': '按讚',
+                '收藏': '收藏',
+                '关注': '追蹤',
+                '粉丝': '粉絲',
+                '博主': '創作者',
+                '短视频': '短影音',
+                '公众号': '官方帳號',
+                '朋友圈': '朋友圈',
+                '群聊': '群組聊天',
+                '私信': '私訊',
+                '消息': '訊息',
+                '短信': '簡訊',
+                '验证码': '驗證碼',
+                '二维码': 'QR Code',
+                '人工智能': '人工智慧',
+                '机器学习': '機器學習',
+                '大数据': '大數據',
+                '算法': '演算法',
+                '程序员': '程式設計師',
+                '开发者': '開發者',
+                '软件工程师': '軟體工程師',
+                '代码': '程式碼',
+                '源代码': '原始碼',
+                '开源': '開源',
+                '插件': '外掛',
+                '扩展程序': '擴充功能',
+                '更新': '更新',
+                '升级': '升級',
+                '卸载': '解除安裝',
+                '安装包': '安裝檔',
+                '安装': '安裝',
+                '兼容': '相容',
+                '优化': '最佳化',
+                '性能': '效能',
+                '崩溃': '當機',
+                '死机': '當機',
+                '卡顿': '卡頓',
+                '闪退': '閃退',
+                '重启': '重新啟動',
+                '关机': '關機',
+                '开机': '開機',
+                '待机': '待機',
+                '电源': '電源',
+                '电池': '電池',
+                '屏保': '螢幕保護程式',
+                '桌面': '桌面',
+                '任务栏': '工作列',
+                '回收站': '資源回收筒',
+                '剪切板': '剪貼簿',
+                '复制粘贴': '複製貼上',
+                '粘贴': '貼上',
+                '剪切': '剪下',
+                '表格': '表格',
+                '电子表格': '試算表',
+                '幻灯片': '投影片',
+                '演示文稿': '簡報',
+                '邮件': '電子郵件',
+                '邮箱': '電子郵件信箱',
+                '附件': '附件',
+                '主题': '主旨',
+                '抄送': '副本',
+                '打印预览': '列印預覽',
+                '保存': '儲存',
+                '另存为': '另存新檔',
+                '取消': '取消',
+                '确定': '確定',
+                '完成': '完成',
+                '提交': '提交',
+                '发送': '傳送',
+                '返回': '返回',
+                '退出': '離開',
+                '首页': '首頁',
+                '主页': '首頁',
+                '下一页': '下一頁',
+                '上一页': '上一頁',
+                '刷新': '重新整理',
+                '加载': '載入',
+                '进度条': '進度列',
+                '复选框': '核取方塊',
+                '单选框': '單選按鈕',
+                '下拉菜单': '下拉式選單',
+                '快捷键': '快速鍵',
+                '热键': '快速鍵',
+                '输入法': '輸入法',
+                '简体中文': '簡體中文',
+                '繁体中文': '繁體中文',
+                '台湾省': '台灣',
+                '大陆': '中國大陸',
+                '质量保证': '品質保證',
+                '售卖': '販售',
+                '购买': '購買',
+                '促销': '促銷',
+                '打折': '折扣',
+                '优惠券': '折價券',
+                '订单': '訂單',
+                '购物车': '購物車',
+                '商品': '商品',
+                '快递员': '宅配員',
+                '包邮': '免運費',
+                '地址栏': '網址列',
+                '网址': '網址',
+                '手机号': '手機號碼',
+                '电话号码': '電話號碼',
+                '联系人': '聯絡人',
+                '信息安全': '資訊安全',
+                '隐私': '隱私',
+                '隐私政策': '隱私權政策',
+                '权限': '權限',
+                '授权': '授權',
+                '文件名': '檔名',
+                '文件大小': '檔案大小',
+                '文本': '文字',
+                '字符': '字元',
+                '字体': '字型',
+                '字号': '字級',
+                '行间距': '行距',
+                '段落': '段落',
+                '格式刷': '格式刷',
+                '表情包': '迷因圖',
+                '动图': '動圖',
+                '截图': '截圖',
+                '录屏': '螢幕錄影',
+                '录音': '錄音',
+                '摄像头': '攝影機',
+                '麦克风': '麥克風',
+                '投屏': '投放螢幕',
+                '充电器': '充電器',
+                '数据线': '傳輸線',
+                '插头': '插頭',
+                '插座': '插座',
+                '电梯': '電梯',
+                '停车场': '停車場',
+                '停车位': '停車位',
+                '小票': '收據',
+                '发货': '出貨',
+                '收货地址': '收件地址',
+                '退款': '退款',
+                '退货': '退貨',
+                '售罄': '售完',
+                '库存': '庫存',
+                '预售': '預購',
+                '包裹': '包裹',
+                '快递单号': '貨運單號',
+                '物流': '物流',
+                '套餐': '方案',
+                '流量': '行動數據',
+                '话费': '電信費',
+                '宽带': '寬頻',
+                '无线网络': '無線網路',
+                '热点': '熱點',
+                '移动数据': '行動數據',
+                '通话记录': '通話紀錄',
+                '通讯录': '通訊錄',
+                '联系人列表': '聯絡人清單',
+                '日历': '行事曆',
+                '备忘录': '備忘錄',
+                '待办事项': '待辦事項',
+                '提醒事项': '提醒事項',
+                '闹钟': '鬧鐘',
+                '计算器': '計算機',
+                '手电筒': '手電筒',
+                '相册': '相簿',
+                '文件管理器': '檔案管理員',
+                '文件传输': '檔案傳輸'
+            };
 
-  <section class="panel hidden" id="previewPanel">
-    <span class="field-label">2. 原文與轉換結果對照</span>
-    <div class="preview-grid">
-      <div class="preview-column">
-        <div class="preview-heading">原始文件</div>
-        <div id="originalPreview" class="preview"></div>
-        <iframe id="originalFrame" class="web-preview hidden" sandbox="allow-same-origin" referrerpolicy="no-referrer" title="原始網頁預覽"></iframe>
-      </div>
-      <div class="preview-column">
-        <div class="preview-heading">轉換後文件</div>
-        <div id="preview" class="preview"></div>
-        <iframe id="resultFrame" class="web-preview hidden" sandbox="allow-same-origin" referrerpolicy="no-referrer" title="轉換後網頁預覽"></iframe>
-      </div>
-    </div>
-    <div id="stats" class="muted" style="margin-top:10px"></div>
-    <section id="vocabularyPanel" class="hidden" style="margin-top:18px">
-      <span class="field-label">3. 本次實際轉換的詞彙</span>
-      <p class="notice">只列出這份文件中實際找到並替換的詞彙，並顯示出現次數。</p>
-      <ul id="vocabularyList" class="term-list"></ul>
-    </section>
-  </section>
+            function setStatus(message) {
+                status.textContent = message;
+            }
+            function getDirection() {
+                return document.querySelector('input[name="direction"]:checked').value;
+            }
+            function loadConverter() {
+                if (!converterPromise) {
+                    converterPromise = new Promise(
+                        (resolve, reject) => {
+                            if (window.OpenCC && typeof window.OpenCC.Converter === 'function') {
+                                resolve(window.OpenCC);
+                                return;
+                            }
+                            const script = document.createElement('script');
+                            script.src = 'https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js';
+                            script.onload = () => {
+                                if (window.OpenCC && typeof window.OpenCC.Converter === 'function')
+                                    resolve(window.OpenCC);
+                                else {
+                                    converterPromise = null;
+                                    script.remove();
+                                    reject(new Error('轉換元件載入後找不到正確的轉換介面，請重新整理頁面後再試。'));
+                                }
+                            };
+                            script.onerror = () => {
+                                converterPromise = null;
+                                script.remove();
+                                reject(new Error('無法載入轉換元件。請確認網路連線後再試。'));
+                            };
+                            document.head.appendChild(script);
+                        }
+                    );
+                }
+                return converterPromise;
+            }
 
-  <section class="panel">
-    <span class="field-label">轉換原則</span>
-    <ul class="notice">
-      <li>使用 OpenCC 的台灣正體字形字典；未勾選用語轉換時，只轉字形，不做「软件 → 軟體」這類用詞改寫。</li>
-      <li>勾選「中國大陸用語 → 台灣常用用語」後，會套用內建常見詞彙表，並列出本次實際替換的詞彙與次數。詞彙仍可能因語境而需人工校對。</li>
-      <li>保留原有標點、空格、空白行與換行，不重新排版。</li>
-      <li>若原文包含繁簡一對多或需依語境判斷的字，單純字形映射可能無法百分之百判定。</li>
-      <li>HTML 檔案只轉換標籤之間的文字（含網頁標題）；標籤、屬性（如 alt、title、placeholder）、註解、&lt;script&gt; 與 &lt;style&gt; 內容都維持原樣。</li>
-      <li>轉換結果使用 UTF-8 編碼輸出；原本使用其他編碼的 HTML，會一併將編碼宣告改為 UTF-8，避免開啟後亂碼。</li>
-    </ul>
-  </section>
-  <footer>
-    <div><a href="https://github.com/756y/TXT-" target="_blank" rel="noopener noreferrer">GitHub 專案頁面</a></div>
-  </footer>
-</main>
+            function isHtmlFile(file) {
+                return !!file && (/\.html?$/i.test(file.name) || file.type === 'text/html');
+            }
 
-<!-- OpenCC 的繁簡字形映射資料；首次載入需網路，載入後本工具即能轉換當前檔案。 -->
-<script>
-(() => {
-  const $ = id => document.getElementById(id);
-  const fileInput = $('fileInput');
-  const dropzone = $('dropzone');
-  const filename = $('filename');
-  const status = $('status');
-  const convertBtn = $('convertBtn');
-  const downloadBtn = $('downloadBtn');
-  const resetBtn = $('resetBtn');
-  const previewPanel = $('previewPanel');
-  const preview = $('preview');
-  const originalPreview = $('originalPreview');
-  const originalFrame = $('originalFrame');
-  const resultFrame = $('resultFrame');
-  const stats = $('stats');
-  const convertVocabulary = $('convertVocabulary');
-  const vocabularyPanel = $('vocabularyPanel');
-  const vocabularyList = $('vocabularyList');
-  const fileModeBtn = $('fileModeBtn');
-  const textModeBtn = $('textModeBtn');
-  const fileModePanel = $('fileModePanel');
-  const textModePanel = $('textModePanel');
-  const textInput = $('textInput');
+            function isEpubFile(file) {
+                return !!file && (/\.epub$/i.test(file.name) || file.type === 'application/epub+zip');
+            }
 
-  let inputMode = 'file';
-  let selectedFile = null;
-  let originalText = '';
-  let convertedText = '';
-  let hadBOM = false;
-  let sourceEncoding = 'utf-8';
-  let newlineStyle = '\n';
-  let converterPromise = null;
-  let appliedVocabulary = [];
+            // ---- EPUB（ZIP）處理：沒有改到的檔案，直接照抄原本的壓縮位元組 ----
+            const crcTable = Array.from(
+                {
+                    length: 256
+                },
+                (_, n) => {
+                    for (let k = 0; k < 8; k++)
+                        n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
+                    return n >>> 0;
+                }
+            );
+            function crc32(bytes) {
+                let c = 0xFFFFFFFF;
+                for (let i = 0; i < bytes.length; i++)
+                    c = crcTable[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+                return(c ^ 0xFFFFFFFF) >>> 0;
+            }
 
-  // OpenCC 字形轉換後的常見大陸用語 → 台灣用語對照。只在勾選時套用。
-  // 這是常用詞表，不可能涵蓋所有領域或語境；替換結果會在下方列出供人工核對。
-  const vocabularyMap = {
-    '软件':'軟體','硬件':'硬體','程序':'程式','信息':'資訊','数据':'資料','网络':'網路',
-    '互联网':'網際網路','鼠标':'滑鼠','键盘':'鍵盤','屏幕':'螢幕','显示器':'顯示器','打印机':'印表機',
-    '文件夹':'資料夾','文件':'檔案','视频':'影片','音频':'音訊','图片':'圖片','照片':'照片',
-    '默认':'預設','设置':'設定','配置':'設定','应用':'應用程式','应用程序':'應用程式','账号':'帳號',
-    '账户':'帳戶','用户名':'使用者名稱','密码':'密碼','登录':'登入','注销':'登出','注册':'註冊',
-    '下载':'下載','上传':'上傳','链接':'連結','网页':'網頁','网站':'網站','浏览器':'瀏覽器',
-    '搜索':'搜尋','查找':'尋找','信息栏':'資訊列','菜单':'選單','选项':'選項','界面':'介面',
-    '用户':'使用者','客户端':'用戶端','服务器':'伺服器','数据库':'資料庫','云端':'雲端','云服务':'雲端服務',
-    '移动硬盘':'外接硬碟','硬盘':'硬碟','内存':'記憶體','存储':'儲存','闪存':'快閃記憶體',
-    '充电宝':'行動電源','手机':'手機','智能手机':'智慧型手機','平板电脑':'平板電腦','笔记本电脑':'筆記型電腦',
-    '耳机':'耳機','无线':'無線','蓝牙':'藍牙','路由器':'路由器','打印':'列印','扫描':'掃描',
-    '快递':'宅配','外卖':'外送','出租车':'計程車','网约车':'叫車服務','公交车':'公車','地铁':'捷運',
-    '高铁':'高鐵','火车站':'火車站','小区':'社區','物业':'社區管理','身份证':'身分證','身份证号':'身分證字號',
-    '银行卡':'金融卡','信用卡':'信用卡','发票':'發票','小票':'收據','收银台':'收銀台','超市':'超市',
-    '便利店':'便利商店','快餐':'速食','外套':'外套','土豆':'馬鈴薯','西红柿':'番茄','番茄酱':'番茄醬',
-    '冰箱':'冰箱','空调':'冷氣','洗手间':'洗手間','卫生间':'廁所','垃圾桶':'垃圾桶','塑料':'塑膠',
-    '质量':'品質','品质':'品質','售后':'售後服務','客服':'客服','人工客服':'真人客服','工号':'員工編號',
-    '视频通话':'視訊通話','视频会议':'視訊會議','直播':'直播','弹幕':'留言彈幕','评论区':'留言區',
-    '点赞':'按讚','收藏':'收藏','关注':'追蹤','粉丝':'粉絲','博主':'創作者','短视频':'短影音',
-    '公众号':'官方帳號','朋友圈':'朋友圈','群聊':'群組聊天','私信':'私訊','消息':'訊息','短信':'簡訊',
-    '验证码':'驗證碼','二维码':'QR Code','人工智能':'人工智慧','机器学习':'機器學習','大数据':'大數據',
-    '算法':'演算法','程序员':'程式設計師','开发者':'開發者','软件工程师':'軟體工程師','代码':'程式碼',
-    '源代码':'原始碼','开源':'開源','插件':'外掛','扩展程序':'擴充功能','更新':'更新','升级':'升級',
-    '卸载':'解除安裝','安装包':'安裝檔','安装':'安裝','兼容':'相容','优化':'最佳化','性能':'效能',
-    '崩溃':'當機','死机':'當機','卡顿':'卡頓','闪退':'閃退','重启':'重新啟動','关机':'關機','开机':'開機',
-    '待机':'待機','电源':'電源','电池':'電池','屏保':'螢幕保護程式','桌面':'桌面','任务栏':'工作列',
-    '回收站':'資源回收筒','剪切板':'剪貼簿','复制粘贴':'複製貼上','粘贴':'貼上','剪切':'剪下',
-    '表格':'表格','电子表格':'試算表','幻灯片':'投影片','演示文稿':'簡報','邮件':'電子郵件','邮箱':'電子郵件信箱',
-    '附件':'附件','主题':'主旨','抄送':'副本','打印预览':'列印預覽','保存':'儲存','另存为':'另存新檔',
-    '取消':'取消','确定':'確定','完成':'完成','提交':'提交','发送':'傳送','返回':'返回','退出':'離開',
-    '首页':'首頁','主页':'首頁','下一页':'下一頁','上一页':'上一頁','刷新':'重新整理','加载':'載入',
-    '进度条':'進度列','复选框':'核取方塊','单选框':'單選按鈕','下拉菜单':'下拉式選單','快捷键':'快速鍵',
-    '热键':'快速鍵','输入法':'輸入法','简体中文':'簡體中文','繁体中文':'繁體中文','台湾省':'台灣',
-    '大陆':'中國大陸','质量保证':'品質保證','售卖':'販售','购买':'購買','促销':'促銷','打折':'折扣',
-    '优惠券':'折價券','订单':'訂單','购物车':'購物車','商品':'商品','快递员':'宅配員','包邮':'免運費',
-    '地址栏':'網址列','网址':'網址','手机号':'手機號碼','电话号码':'電話號碼','联系人':'聯絡人',
-    '信息安全':'資訊安全','隐私':'隱私','隐私政策':'隱私權政策','权限':'權限','授权':'授權',
-    '文件名':'檔名','文件大小':'檔案大小','文本':'文字','字符':'字元','字体':'字型','字号':'字級',
-    '行间距':'行距','段落':'段落','格式刷':'格式刷','表情包':'迷因圖','动图':'動圖','截图':'截圖',
-    '录屏':'螢幕錄影','录音':'錄音','摄像头':'攝影機','麦克风':'麥克風','投屏':'投放螢幕',
-    '充电器':'充電器','数据线':'傳輸線','插头':'插頭','插座':'插座','电梯':'電梯','停车场':'停車場',
-    '停车位':'停車位','小票':'收據','发货':'出貨','收货地址':'收件地址','退款':'退款','退货':'退貨',
-    '售罄':'售完','库存':'庫存','预售':'預購','包裹':'包裹','快递单号':'貨運單號','物流':'物流',
-    '套餐':'方案','流量':'行動數據','话费':'電信費','宽带':'寬頻','无线网络':'無線網路',
-    '热点':'熱點','移动数据':'行動數據','通话记录':'通話紀錄','通讯录':'通訊錄','联系人列表':'聯絡人清單',
-    '日历':'行事曆','备忘录':'備忘錄','待办事项':'待辦事項','提醒事项':'提醒事項','闹钟':'鬧鐘',
-    '计算器':'計算機','手电筒':'手電筒','相册':'相簿','文件管理器':'檔案管理員','文件传输':'檔案傳輸'
-  };
+            async function pipeBytes(bytes, stream) {
+                return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+            }
 
-  function setStatus(message) { status.textContent = message; }
-  function getDirection() {
-    return document.querySelector('input[name="direction"]:checked').value;
-  }
-  function loadConverter() {
-    if (!converterPromise) {
-      converterPromise = new Promise((resolve, reject) => {
-        if (window.OpenCC && typeof window.OpenCC.Converter === 'function') {
-          resolve(window.OpenCC);
-          return;
-        }
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js';
-        script.onload = () => {
-          if (window.OpenCC && typeof window.OpenCC.Converter === 'function') resolve(window.OpenCC);
-          else {
-            converterPromise = null;
-            script.remove();
-            reject(new Error('轉換元件載入後找不到正確的轉換介面，請重新整理頁面後再試。'));
-          }
-        };
-        script.onerror = () => {
-          converterPromise = null;
-          script.remove();
-          reject(new Error('無法載入轉換元件。請確認網路連線後再試。'));
-        };
-        document.head.appendChild(script);
-      });
-    }
-    return converterPromise;
-  }
+            function readZip(bytes) {
+                const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                const u16 = at => view.getUint16(at, true);
+                const u32 = at => view.getUint32(at, true);
+                let end = bytes.length - 22;
+                while (end >= 0 && u32(end) !== 0x06054B50)
+                    end--;
+                if (end < 0)
+                    throw new Error('這不是有效的 EPUB 檔案。');
+                const count = u16(end + 10);
+                let at = u32(end + 16);
+                if (count === 0xFFFF || at === 0xFFFFFFFF)
+                    throw new Error('不支援 ZIP64 格式的超大型 EPUB。');
+                const entries = [];
+                for (let i = 0; i < count; i++) {
+                    if (u32(at) !== 0x02014B50)
+                        throw new Error('EPUB 壓縮目錄損毀。');
+                    const nameLength = u16(at + 28);
+                    const centralLength = 46 + nameLength + u16(at + 30) + u16(at + 32);
+                    const local = u32(at + 42);
+                    const size = u32(at + 20);
+                    const localNameEnd = local + 30 + u16(local + 26);
+                    const dataStart = localNameEnd + u16(local + 28);
+                    entries.push(
+                        {
+                            name: new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength)),
+                            flags: u16(at + 8),
+                            method: u16(at + 10),
+                            central: bytes.slice(at, at + centralLength),
+                            local: bytes.slice(local, dataStart),
+                            data: bytes.subarray(dataStart, dataStart + size)
+                        }
+                    );
+                    at += centralLength;
+                }
+                return {
+                    entries,
+                    comment: bytes.slice(end + 22)
+                };
+            }
 
-  function isHtmlFile(file) {
-    return !!file && (/\.html?$/i.test(file.name) || file.type === 'text/html');
-  }
+            async function unzipEntry(entry) {
+                if (entry.flags & 1)
+                    throw new Error('這個 EPUB 有密碼加密，無法轉換。');
+                if (entry.method === 0)
+                    return entry.data;
+                if (entry.method !== 8)
+                    throw new Error('不支援的壓縮方式：' + entry.name);
+                return pipeBytes(entry.data, new DecompressionStream('deflate-raw'));
+            }
 
-  function tryDecode(bytes, encoding) {
-    try {
-      return new TextDecoder(encoding, { fatal: true }).decode(bytes);
-    } catch (_) {
-      return null;
-    }
-  }
+            // replaced：Map(項目 → 新內容)。其餘項目的壓縮資料原樣寫回，順序不變。
+            async function writeZip(zip, replaced) {
+                const parts = [];
+                const centrals = [];
+                let offset = 0;
+                for (const entry of zip.entries) {
+                    const local = entry.local.slice();
+                    const central = entry.central.slice();
+                    const lv = new DataView(local.buffer);
+                    const cv = new DataView(central.buffer);
+                    let data = entry.data;
+                    let crc = cv.getUint32(16, true);
+                    let size = cv.getUint32(24, true);
+                    const content = replaced.get(entry);
+                    if (content) {
+                        data = entry.method === 0 ? content : await pipeBytes(content, new CompressionStream('deflate-raw'));
+                        crc = crc32(content);
+                        size = content.length;
+                    }
+                    const flags = entry.flags & ~8; // 大小直接寫在檔頭，不使用資料描述區
+                    lv.setUint16(6, flags, true);
+                    lv.setUint32(14, crc, true);
+                    lv.setUint32(18, data.length, true);
+                    lv.setUint32(22, size, true);
+                    cv.setUint16(8, flags, true);
+                    cv.setUint32(16, crc, true);
+                    cv.setUint32(20, data.length, true);
+                    cv.setUint32(24, size, true);
+                    cv.setUint32(42, offset, true);
+                    parts.push(local, data);
+                    centrals.push(central);
+                    offset += local.length + data.length;
+                }
+                const centralSize = centrals.reduce((sum, c) => sum + c.length, 0);
+                const end = new Uint8Array(22);
+                const ev = new DataView(end.buffer);
+                ev.setUint32(0, 0x06054B50, true);
+                ev.setUint16(8, centrals.length, true);
+                ev.setUint16(10, centrals.length, true);
+                ev.setUint32(12, centralSize, true);
+                ev.setUint32(16, offset, true);
+                ev.setUint16(20, zip.comment.length, true);
+                return new Blob([...parts, ...centrals, end, zip.comment], {
+                    type: 'application/epub+zip'
+                });
+            }
 
-  // 依序判斷：BOM → UTF-8 → HTML 內宣告的編碼 → 常見中文編碼（GB18030／Big5）。
-  function decodeBytes(bytes, isHtml) {
-    if (bytes[0] === 0xFF && bytes[1] === 0xFE) return { text: new TextDecoder('utf-16le').decode(bytes), encoding: 'utf-16le' };
-    if (bytes[0] === 0xFE && bytes[1] === 0xFF) return { text: new TextDecoder('utf-16be').decode(bytes), encoding: 'utf-16be' };
-    const hasUtf8BOM = bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
-    const utf8 = tryDecode(bytes, 'utf-8');
-    if (utf8 !== null || hasUtf8BOM) return { text: utf8 !== null ? utf8 : new TextDecoder('utf-8').decode(bytes), encoding: 'utf-8' };
-    if (isHtml) {
-      const head = new TextDecoder('windows-1252').decode(bytes.subarray(0, 4096));
-      const declared = head.match(/<meta\b[^>]*?charset\s*=\s*["']?\s*([\w.:-]+)/i);
-      if (declared && !/^utf-?8$/i.test(declared[1])) {
-        const text = tryDecode(bytes, declared[1]);
-        if (text !== null) return { text, encoding: declared[1].toLowerCase() };
-      }
-    }
-    // 以常用字出現次數判斷哪一種中文編碼比較合理。
-    let best = null;
-    for (const encoding of ['gb18030', 'big5']) {
-      const text = tryDecode(bytes, encoding);
-      if (text === null) continue;
-      const score = (text.match(/[的一是在不了有人这這个個我他们們，。]/g) || []).length;
-      if (score > 0 && (!best || score > best.score)) best = { text, encoding, score };
-    }
-    return best || { text: new TextDecoder('utf-8').decode(bytes), encoding: 'utf-8' };
-  }
+            function safeDecodeURI(value) {
+                try {
+                    return decodeURIComponent(value);
+                } catch (_) {
+                    return value;
+                }
+            }
+            function attribute(tag, name) {
+                const match = tag.match(new RegExp('\\s' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')'));
+                return match ? (match[1] !== undefined ? match[1] : match[2]) : '';
+            }
+            function resolvePath(base, href) {
+                const parts = base.split('/').slice(0, -1);
+                for (const part of safeDecodeURI(href.split('#')[0]).split('/')) {
+                    if (part === '..')
+                        parts.pop();
+                    else
+                        if (part && part !== '.')
+                            parts.push(part);
+                }
+                return parts.join('/');
+            }
 
-  async function readFile(file) {
-    if (!file) return;
-    if (!/\.(txt|html?)$/i.test(file.name) && file.type !== 'text/plain' && file.type !== 'text/html') {
-      setStatus('檔案格式不符，請選擇 TXT 或 HTML 檔案。');
-      return;
-    }
-    selectedFile = file;
-    originalText = '';
-    convertedText = '';
-    downloadBtn.disabled = true;
-    previewPanel.classList.add('hidden');
-    vocabularyPanel.classList.add('hidden');
-    vocabularyList.replaceChildren();
-    appliedVocabulary = [];
-    filename.textContent = '讀取中：' + file.name;
-    setStatus('正在讀取檔案……');
-    try {
-      const buffer = await file.arrayBuffer();
-      const bytes = new Uint8Array(buffer);
-      hadBOM = bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
-      const result = decodeBytes(bytes, isHtmlFile(file));
-      sourceEncoding = result.encoding;
-      const decoded = result.text.replace(/^\uFEFF/, '');
-      originalText = decoded;
-      newlineStyle = originalText.includes('\r\n') ? '\r\n' : (originalText.includes('\r') ? '\r' : '\n');
-      filename.textContent = '已選擇：' + file.name + '（' + file.size.toLocaleString() + ' bytes）';
-      convertBtn.disabled = false;
-      setStatus('檔案讀取完成。選擇轉換方向後，按「轉換文字」。');
-    } catch (error) {
-      setStatus('讀取失敗：' + error.message);
-      convertBtn.disabled = true;
-    }
-  }
+            // 讀出 EPUB 裡含有文字的檔案（章節、目錄、書籍資訊、SVG），並依閱讀順序排列章節。
+            async function loadEpub(bytes) {
+                const zip = readZip(bytes);
+                const byName = new Map(zip.entries.map(entry =>[entry.name, entry]));
+                const readText = async name => decodeBytes(await unzipEntry(byName.get(name)), true).text;
+                const targets = new Set(
+                    zip.entries.map(e => e.name).filter(n => /\.(xhtml|html?|ncx|opf|svg)$/i.test(n) && !/^META-INF\//i.test(n))
+                );
+                const spine = [];
+                if (byName.has('META-INF/container.xml')) {
+                    const container = await readText('META-INF/container.xml');
+                    for (const rootfile of container.match(/<(?:[\w-]+:)?rootfile\s[^>]*>/g) || []) {
+                        const opfName = resolvePath('', attribute(rootfile, 'full-path'));
+                        if (!byName.has(opfName))
+                            continue;
+                        targets.add(opfName);
+                        const opf = await readText(opfName);
+                        const ids = new Map();
+                        for (const item of opf.match(/<(?:[\w-]+:)?item\s[^>]*>/g) || []) {
+                            const name = resolvePath(opfName, attribute(item, 'href'));
+                            if (!byName.has(name))
+                                continue;
+                            ids.set(attribute(item, 'id'), name);
+                            if (/xhtml|dtbncx|svg\+xml|text\/html/.test(attribute(item, 'media-type')))
+                                targets.add(name);
+                        }
+                        for (const ref of opf.match(/<(?:[\w-]+:)?itemref\s[^>]*>/g) || []) {
+                            const name = ids.get(attribute(ref, 'idref'));
+                            if (name)
+                                spine.push(name);
+                        }
+                    }
+                }
+                if (!targets.size)
+                    throw new Error('在這個 EPUB 裡找不到可轉換的文字內容。');
+                    // 字型混淆也會列在 encryption.xml，只有文字檔被加密時才無法處理。
+                if (byName.has('META-INF/encryption.xml')) {
+                    const encryption = await readText('META-INF/encryption.xml');
+                    for (const match of encryption.matchAll(/\sURI\s*=\s*["']([^"']+)["']/g)) {
+                        if (targets.has(resolvePath('', match[1])))
+                            throw new Error('這本電子書的內文有 DRM 加密，無法轉換。');
+                    }
+                }
+                const order = [...new Set([...spine.filter(n => targets.has(n)), ...targets])];
+                return {
+                    zip,
+                    byName,
+                    order,
+                    chapters: new Set(spine.length ? spine : order)
+                };
+            }
 
-  function escapeRegExp(value) {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  }
+            // 預覽用：取出章節的純文字（DOMParser 不會執行任何程式碼）。
+            function plainText(markup) {
+                const body = markup.replace(/^[\s\S]*?<body\b[^>]*>/i, '').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+                const doc = new DOMParser().parseFromString(body, 'text/html');
+                return doc.body.textContent.replace(/[ \t]+\n/g, '\n').replace(/\n\s*\n+/g, '\n\n').trim();
+            }
 
-  function applyVocabulary(text) {
-    const found = new Map();
-    // 先處理較長詞條，避免「文件」先吃掉「文件夹」等長詞。
-    const terms = Object.keys(vocabularyMap).sort((a, b) => b.length - a.length);
-    for (const term of terms) {
-      const re = new RegExp(escapeRegExp(term), 'g');
-      // 若來源與目標文字完全相同（例如「返回 → 返回」），不做替換也不列入清單。
-      if (term === vocabularyMap[term]) continue;
-      let count = 0;
-      text = text.replace(re, () => {
-        count++;
-        return vocabularyMap[term];
-      });
-      if (count > 0) found.set(term + ' → ' + vocabularyMap[term], count);
-    }
-    return { text, found };
-  }
+            async function convertEpub(book, convertText) {
+                const replaced = new Map();
+                const before = [];
+                const after = [];
+                // 純英數與空白的段落不需要轉換，略過可加快大型書籍的處理。
+                const convertNonAscii = text => /[^\x00-\x7F]/.test(text) ? convertText(text) : text;
+                let done = 0;
+                for (const name of book.order) {
+                    setStatus('正在轉換 EPUB……（' + (++done) + '／' + book.order.length + '）');
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                    const entry = book.byName.get(name);
+                    const bytes = await unzipEntry(entry);
+                    const decoded = decodeBytes(bytes, true);
+                    const text = decoded.text.replace(/^\uFEFF/, '');
+                    const isUtf8 = decoded.encoding === 'utf-8';
+                    let result = convertHtml(text, convertNonAscii, !isUtf8, true);
+                    if (book.chapters.has(name)) {
+                        before.push(plainText(text));
+                        after.push(plainText(result));
+                    }
+                    if (result === text)
+                        continue; // 沒有變動的檔案保留原始位元組
+                    if (!isUtf8)
+                        result = result.replace(/^(<\?xml\b[^>]*?encoding\s*=\s*["'])[\w.:-]+/i, '$1utf-8');
+                    const hasBOM = bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+                    replaced.set(entry, new TextEncoder().encode((hasBOM ? '\uFEFF' : '') + result));
+                }
+                return {
+                    blob: await writeZip(book.zip, replaced),
+                    before: before.filter(Boolean).join('\n\n'),
+                    after: after.filter(Boolean).join('\n\n'),
+                    changed: replaced.size
+                };
+            }
 
-  // 回傳標籤結束位置（'>' 之後）；屬性值引號內的 '>' 不算結束。
-  function findTagEnd(html, from) {
-    const re = /[\s\/]*(?:(>)|[^\s\/>][^\s\/>=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"'][^\s>]*))?)/y;
-    re.lastIndex = from;
-    let match;
-    while ((match = re.exec(html))) {
-      if (match[1]) return re.lastIndex;
-    }
-    return html.length;
-  }
+            function tryDecode(bytes, encoding) {
+                try {
+                    return new TextDecoder(encoding, {
+                        fatal: true
+                    }).decode(bytes);
+                } catch (_) {
+                    return null;
+                }
+            }
 
-  // 直接在原始碼上切段，只把文字段落交給 convertText，其餘逐字照抄。
-  // 不使用 DOMParser 重新輸出，以免改動縮排、引號或標籤寫法。
-  function convertHtml(html, convertText, fixCharset) {
-    const output = [];
-    let textStart = 0;
-    let i = 0;
-    let svgDepth = 0;
-    const flushText = end => {
-      if (end > textStart) output.push(convertTextSegment(html.slice(textStart, end), convertText));
-    };
-    const keep = (start, end) => {
-      output.push(html.slice(start, end));
-      i = textStart = end;
-    };
-    const endAfter = (marker, from) => {
-      const at = html.indexOf(marker, from);
-      return at === -1 ? html.length : at + marker.length;
-    };
-    while ((i = html.indexOf('<', i)) !== -1) {
-      const start = i;
-      const next = html.slice(start, start + 9);
-      const tag = /^<(\/?)([A-Za-z][^\s\/>]*)/.exec(html.slice(start, start + 80));
-      if (next.startsWith('<!--')) {
-        flushText(start);
-        keep(start, endAfter('-->', start + 2));
-      } else if (next === '<![CDATA[') {
-        flushText(start);
-        keep(start, endAfter(']]>', start + 9));
-      } else if (/^<(!|\?|\/(?![A-Za-z]))/.test(next)) {
-        flushText(start);
-        keep(start, endAfter('>', start + 1));
-      } else if (tag) {
-        flushText(start);
-        const closing = tag[1] === '/';
-        const name = tag[2].toLowerCase();
-        const end = findTagEnd(html, start + tag[0].length);
-        let source = html.slice(start, end);
-        const selfClosing = source.endsWith('/>');
-        if (fixCharset && !closing && name === 'meta') {
-          source = source.replace(/(charset\s*=\s*["']?\s*)[\w.:-]+/i, '$1utf-8');
-        }
-        output.push(source);
-        i = textStart = end;
-        if (name === 'svg') {
-          if (closing) svgDepth = Math.max(0, svgDepth - 1);
-          else if (!selfClosing) svgDepth++;
-        }
-        // 程式碼與樣式區塊整段照抄，裡面的 '<' 與中文都不處理。
-        if (!closing && /^(script|style|xmp|iframe|noembed|noframes)$/.test(name) && !(selfClosing && svgDepth > 0)) {
-          const closeRe = new RegExp('</' + name + '(?=[\\s/>])', 'ig');
-          closeRe.lastIndex = end;
-          const close = closeRe.exec(html);
-          keep(end, close ? close.index : html.length);
-        }
-      } else {
-        i = start + 1; // 單獨的 '<' 視為一般文字
-      }
-    }
-    flushText(html.length);
-    return output.join('');
-  }
+            // 依序判斷：BOM → UTF-8 → HTML 內宣告的編碼 → 常見中文編碼（GB18030／Big5）。
+            function decodeBytes(bytes, isHtml) {
+                if (bytes[0] === 0xFF && bytes[1] === 0xFE)
+                    return {
+                        text: new TextDecoder('utf-16le').decode(bytes),
+                        encoding: 'utf-16le'
+                    };
+                if (bytes[0] === 0xFE && bytes[1] === 0xFF)
+                    return {
+                        text: new TextDecoder('utf-16be').decode(bytes),
+                        encoding: 'utf-16be'
+                    };
+                const hasUtf8BOM = bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+                const utf8 = tryDecode(bytes, 'utf-8');
+                if (utf8 !== null || hasUtf8BOM)
+                    return {
+                        text: utf8 !== null ? utf8 : new TextDecoder('utf-8').decode(bytes),
+                        encoding: 'utf-8'
+                    };
+                if (isHtml) {
+                    const head = new TextDecoder('windows-1252').decode(bytes.subarray(0, 4096));
+                    const declared = head.match(/<meta\b[^>]*?charset\s*=\s*["']?\s*([\w.:-]+)/i);
+                    if (declared && !/^utf-?8$/i.test(declared[1])) {
+                        const text = tryDecode(bytes, declared[1]);
+                        if (text !== null)
+                            return {
+                                text,
+                                encoding: declared[1].toLowerCase()
+                            };
+                    }
+                }
+                // 以常用字出現次數判斷哪一種中文編碼比較合理。
+                let best = null;
+                for (const encoding of ['gb18030', 'big5']) {
+                    const text = tryDecode(bytes, encoding);
+                    if (text === null)
+                        continue;
+                    const score = (text.match(/[的一是在不了有人这這个個我他们們，。]/g) || []).length;
+                    if (score > 0 && (!best || score > best.score))
+                        best = {
+                            text,
+                            encoding,
+                            score
+                        };
+                }
+                return best || {
+                    text: new TextDecoder('utf-8').decode(bytes),
+                    encoding: 'utf-8'
+                };
+            }
 
-  // 有些網頁把中文寫成 &#x8F6F; 這類數字實體；只有需要轉換時才改寫成實際文字。
-  function convertTextSegment(segment, convertText) {
-    const decoded = segment.replace(/&#(?:x([0-9a-f]+)|(\d+));/gi, (entity, hex, dec) => {
-      const code = parseInt(hex || dec, hex ? 16 : 10);
-      const isHan = (code >= 0x3400 && code <= 0x9FFF) || (code >= 0xF900 && code <= 0xFAFF) || (code >= 0x20000 && code <= 0x3FFFF);
-      return isHan ? String.fromCodePoint(code) : entity;
-    });
-    const converted = convertText(decoded);
-    return converted === decoded ? segment : converted;
-  }
+            async function readFile(file) {
+                if (!file)
+                    return;
+                if (!/\.(txt|html?|epub)$/i.test(file.name) && !['text/plain', 'text/html', 'application/epub+zip'].includes(file.type)) {
+                    setStatus('檔案格式不符，請選擇 TXT、HTML 或 EPUB 檔案。');
+                    return;
+                }
+                selectedFile = file;
+                epub = null;
+                epubOutput = null;
+                convertBtn.disabled = true;
+                originalText = '';
+                convertedText = '';
+                downloadBtn.disabled = true;
+                previewPanel.classList.add('hidden');
+                vocabularyPanel.classList.add('hidden');
+                vocabularyList.replaceChildren();
+                appliedVocabulary = [];
+                filename.textContent = '讀取中：' + file.name;
+                setStatus('正在讀取檔案……');
+                try {
+                    const buffer = await file.arrayBuffer();
+                    const bytes = new Uint8Array(buffer);
+                    if (selectedFile !== file)
+                        return; // 讀取期間已改選其他檔案
+                    if (isEpubFile(file)) {
+                        if (!window.DecompressionStream || !window.CompressionStream)
+                            throw new Error('瀏覽器版本太舊，無法處理 EPUB，請更新後再試。');
+                        const book = await loadEpub(bytes);
+                        if (selectedFile !== file)
+                            return;
+                        epub = book;
+                        filename.textContent = '已選擇：' + file.name + '（' + file.size.toLocaleString() + ' bytes）';
+                        convertBtn.disabled = false;
+                        setStatus('EPUB 讀取完成，按「轉換文字」開始轉換。');
+                        return;
+                    }
+                    hadBOM = bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+                    const result = decodeBytes(bytes, isHtmlFile(file));
+                    sourceEncoding = result.encoding;
+                    const decoded = result.text.replace(/^\uFEFF/, '');
+                    originalText = decoded;
+                    newlineStyle = originalText.includes('\r\n') ? '\r\n' : (originalText.includes('\r') ? '\r' : '\n');
+                    filename.textContent = '已選擇：' + file.name + '（' + file.size.toLocaleString() + ' bytes）';
+                    convertBtn.disabled = false;
+                    setStatus('檔案讀取完成。選擇轉換方向後，按「轉換文字」。');
+                } catch (error) {
+                    setStatus('讀取失敗：' + error.message);
+                    convertBtn.disabled = true;
+                }
+            }
 
-  // HTML 以沙盒框架顯示實際畫面（不執行程式碼），純文字則顯示文字內容。
-  function renderPreview(isHtml) {
-    for (const element of [originalPreview, preview]) element.classList.toggle('hidden', isHtml);
-    for (const frame of [originalFrame, resultFrame]) frame.classList.toggle('hidden', !isHtml);
-    if (isHtml) {
-      originalPreview.textContent = '';
-      preview.textContent = '';
-      // 移除自動跳轉標籤，避免預覽框被導向其他網頁。
-      const withoutRefresh = html => html.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?\s*refresh\b[^>]*>/gi, '');
-      originalFrame.srcdoc = withoutRefresh(originalText);
-      resultFrame.srcdoc = withoutRefresh(convertedText);
-      return;
-    }
-    originalFrame.removeAttribute('srcdoc');
-    resultFrame.removeAttribute('srcdoc');
-    const limit = 12000;
-    originalPreview.textContent = originalText.slice(0, limit) + (originalText.length > limit ? '\n\n……（原文預覽僅顯示前 12,000 個字元）' : '');
-    preview.textContent = convertedText.slice(0, limit) + (convertedText.length > limit ? '\n\n……（轉換結果預覽僅顯示前 12,000 個字元，下載檔案包含完整內容）' : '');
-  }
+            function escapeRegExp(value) {
+                return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            }
 
-  // 左右預覽同步捲動：任一邊移動，另一邊跟到相同的相對位置。
-  // 每個畫面更新時比對位置，不依賴框架內的事件（部分瀏覽器在沙盒框架中不會觸發）。
-  const lastScroll = new WeakMap();
+            function applyVocabulary(text) {
+                const found = new Map();
+                // 先處理較長詞條，避免「文件」先吃掉「文件夹」等長詞。
+                const terms = Object.keys(vocabularyMap).sort((a, b) => b.length - a.length);
+                for (const term of terms) {
+                    const re = new RegExp(escapeRegExp(term), 'g');
+                    // 若來源與目標文字完全相同（例如「返回 → 返回」），不做替換也不列入清單。
+                    if (term === vocabularyMap[term])
+                        continue;
+                    let count = 0;
+                    text = text.replace(re, () => {
+                        count++;
+                        return vocabularyMap[term];
+                    });
+                    if (count > 0)
+                        found.set(term + ' → ' + vocabularyMap[term], count);
+                }
+                return {
+                    text,
+                    found
+                };
+            }
 
-  function scrollTargets(frame) {
-    const doc = frame.contentDocument;
-    if (!doc || !doc.scrollingElement) return [];
-    // 除了整個網頁，也包含網頁內可獨立捲動的區塊。
-    if (!doc.scrollAreas) {
-      if (doc.readyState !== 'complete') return [doc.scrollingElement];
-      doc.scrollAreas = Array.from(doc.body ? doc.body.querySelectorAll('*') : []).filter(el =>
-        (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth) &&
-        /auto|scroll/.test(frame.contentWindow.getComputedStyle(el).overflow));
-    }
-    return [doc.scrollingElement, ...doc.scrollAreas];
-  }
+            // 回傳標籤結束位置（'>' 之後）；屬性值引號內的 '>' 不算結束。
+            function findTagEnd(html, from) {
+                const re = /[\s\/]*(?:(>)|[^\s\/>][^\s\/>=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"'][^\s>]*))?)/y;
+                re.lastIndex = from ;
+                let match;
+                while ((match = re.exec(html))) {
+                    if (match[1])
+                        return re.lastIndex;
+                }
+                return html.length;
+            }
 
-  function follow(source, target) {
-    for (const [position, size, view] of [['scrollTop', 'scrollHeight', 'clientHeight'], ['scrollLeft', 'scrollWidth', 'clientWidth']]) {
-      const sourceRange = source[size] - source[view];
-      const targetRange = target[size] - target[view];
-      const ratio = sourceRange > 0 ? source[position] / sourceRange : 0;
-      // instant：避免網頁設定的平滑捲動造成兩邊互相拉扯。
-      target.scrollTo({ [position === 'scrollTop' ? 'top' : 'left']: ratio * Math.max(targetRange, 0), behavior: 'instant' });
-    }
-  }
+            // 直接在原始碼上切段，只把文字段落交給 convertText，其餘逐字照抄。
+            // 不使用 DOMParser 重新輸出，以免改動縮排、引號或標籤寫法。
+            function convertHtml(html, convertText, fixCharset, isXml) {
+                const output = [];
+                let textStart = 0;
+                let i = 0;
+                let svgDepth = 0;
+                const flushText = end => {
+                    if (end > textStart)
+                        output.push(convertTextSegment(html.slice(textStart, end), convertText));
+                };
+                const keep = (start, end) => {
+                    output.push(html.slice(start, end));
+                    i = textStart = end;
+                };
+                const endAfter = (marker, from) => {
+                    const at = html.indexOf(marker, from);
+                    return at === -1 ? html.length : at + marker.length;
+                };
+                while ((i = html.indexOf('<', i)) !== -1) {
+                    const start = i;
+                    const next = html.slice(start, start + 9);
+                    const tag = /^<(\/?)([A-Za-z][^\s\/>]*)/.exec(html.slice(start, start + 80));
+                    if (next.startsWith('<!--')) {
+                        flushText(start);
+                        keep(start, endAfter('-->', start + 2));
+                    } else
+                        if (next === '<![CDATA[') {
+                            flushText(start);
+                            const end = endAfter(']]>', start + 9);
+                            // EPUB（XML）裡的 CDATA 是一般文字；HTML 則照抄。
+                            if (isXml) {
+                                output.push(convertText(html.slice(start, end)));
+                                i = textStart = end;
+                            } else
+                                keep(start, end);
+                        } else
+                            if (/^<(!|\?|\/(?![A-Za-z]))/.test(next)) {
+                                flushText(start);
+                                keep(start, endAfter('>', start + 1));
+                            } else
+                                if (tag) {
+                                    flushText(start);
+                                    const closing = tag[1] === '/';
+                                    const name = tag[2].toLowerCase();
+                                    const end = findTagEnd(html, start + tag[0].length);
+                                    let source = html.slice(start, end);
+                                    const selfClosing = source.endsWith('/>');
+                                    if (fixCharset && !closing && name === 'meta') {
+                                        source = source.replace(/(charset\s*=\s*["']?\s*)[\w.:-]+/i, '$1utf-8');
+                                    }
+                                    output.push(source);
+                                    i = textStart = end;
+                                    if (name === 'svg') {
+                                        if (closing)
+                                            svgDepth = Math.max(0, svgDepth - 1);
+                                        else
+                                            if (!selfClosing)
+                                                svgDepth++;
+                                    }
+                                    // 程式碼與樣式區塊整段照抄，裡面的 '<' 與中文都不處理。
+                                    if (!closing && /^(script|style|xmp|iframe|noembed|noframes)$/.test(name) && !(selfClosing && (isXml || svgDepth > 0))) {
+                                        const closeRe = new RegExp('</' + name + '(?=[\\s/>])', 'ig');
+                                        closeRe.lastIndex = end;
+                                        const close = closeRe.exec(html);
+                                        keep(end, close ? close.index : html.length);
+                                    }
+                                } else {
+                                    i = start + 1; // 單獨的 '<' 視為一般文字
+                                }
+                }
+                flushText(html.length);
+                return output.join('');
+            }
 
-  function syncPair(a, b) {
-    const read = el => el.scrollTop + ',' + el.scrollLeft;
-    const moved = el => lastScroll.has(el) && lastScroll.get(el) !== read(el);
-    if (moved(a)) follow(a, b);
-    else if (moved(b)) follow(b, a);
-    lastScroll.set(a, read(a));
-    lastScroll.set(b, read(b));
-  }
+            // 有些網頁把中文寫成 &#x8F6F; 這類數字實體；只有需要轉換時才改寫成實際文字。
+            function convertTextSegment(segment, convertText) {
+                const decoded = segment.replace(
+                    /&#(?:x([0-9a-f]+)|(\d+));/gi,
+                    (entity, hex, dec) => {
+                        const code = parseInt(hex || dec, hex ? 16 : 10);
+                        const isHan = (code >= 0x3400 && code <= 0x9FFF) || (code >= 0xF900 && code <= 0xFAFF) || (code >= 0x20000 && code <= 0x3FFFF);
+                        return isHan ? String.fromCodePoint(code) : entity;
+                    }
+                );
+                const converted = convertText(decoded);
+                return converted === decoded ? segment : converted;
+            }
 
-  function syncPreviews() {
-    if (!previewPanel.classList.contains('hidden')) {
-      syncPair(originalPreview, preview);
-      const originals = scrollTargets(originalFrame);
-      const results = scrollTargets(resultFrame);
-      for (let i = 0; i < Math.min(originals.length, results.length); i++) syncPair(originals[i], results[i]);
-    }
-    requestAnimationFrame(syncPreviews);
-  }
-  requestAnimationFrame(syncPreviews);
+            // HTML 以沙盒框架顯示實際畫面（不執行程式碼），純文字則顯示文字內容。
+            function renderPreview(isHtml) {
+                for (const element of [originalPreview, preview])
+                    element.classList.toggle('hidden', isHtml);
+                for (const frame of [originalFrame, resultFrame])
+                    frame.classList.toggle('hidden', !isHtml);
+                if (isHtml) {
+                    originalPreview.textContent = '';
+                    preview.textContent = '';
+                    // 移除自動跳轉標籤，避免預覽框被導向其他網頁。
+                    const withoutRefresh = html => html.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?\s*refresh\b[^>]*>/gi, '');
+                    originalFrame.srcdoc = withoutRefresh(originalText);
+                    resultFrame.srcdoc = withoutRefresh(convertedText);
+                    return;
+                }
+                originalFrame.removeAttribute('srcdoc');
+                resultFrame.removeAttribute('srcdoc');
+                const limit = 12000;
+                originalPreview.textContent = originalText.slice(0, limit) + (originalText.length > limit ? '\n\n……（原文預覽僅顯示前 12,000 個字元）' : '');
+                preview.textContent = convertedText.slice(0, limit) + (convertedText.length > limit ? '\n\n……（轉換結果預覽僅顯示前 12,000 個字元，下載檔案包含完整內容）' : '');
+            }
 
-  function renderVocabulary(found) {
-    vocabularyList.replaceChildren();
-    if (!convertVocabulary.checked) {
-      vocabularyPanel.classList.add('hidden');
-      return;
-    }
-    vocabularyPanel.classList.remove('hidden');
-    if (!found || found.size === 0) {
-      const li = document.createElement('li');
-      li.textContent = '本次沒有找到詞彙表中可替換的用語。';
-      vocabularyList.appendChild(li);
-      return;
-    }
-    for (const [term, count] of found) {
-      const li = document.createElement('li');
-      li.textContent = term + '（' + count + ' 次）';
-      vocabularyList.appendChild(li);
-    }
-  }
+            // 左右預覽同步捲動：任一邊移動，另一邊跟到相同的相對位置。
+            // 每個畫面更新時比對位置，不依賴框架內的事件（部分瀏覽器在沙盒框架中不會觸發）。
+            const lastScroll = new WeakMap();
 
-  function setInputMode(mode) {
-    inputMode = mode;
-    const isFile = mode === 'file';
-    fileModePanel.classList.toggle('hidden', !isFile);
-    textModePanel.classList.toggle('hidden', isFile);
-    fileModeBtn.classList.toggle('active', isFile);
-    textModeBtn.classList.toggle('active', !isFile);
-    fileModeBtn.setAttribute('aria-pressed', String(isFile));
-    textModeBtn.setAttribute('aria-pressed', String(!isFile));
-    downloadBtn.textContent = isFile ? '下載轉換後檔案' : '複製轉換後文字';
-    if (isFile) {
-      convertBtn.disabled = !selectedFile;
-      setStatus(selectedFile ? '檔案已準備好，按「轉換文字」即可轉換。' : '');
-    } else {
-      selectedFile = null;
-      originalText = textInput.value;
-      convertBtn.disabled = textInput.value.length === 0;
-      setStatus(textInput.value.length ? '文字已輸入，按「轉換文字」即可轉換。' : '貼上文字後，按「轉換文字」即可轉換。');
-    }
-  }
+            function scrollTargets(frame) {
+                const doc = frame.contentDocument;
+                if (!doc || !doc.scrollingElement)
+                    return [];
+                    // 除了整個網頁，也包含網頁內可獨立捲動的區塊。
+                if (!doc.scrollAreas) {
+                    if (doc.readyState !== 'complete')
+                        return [doc.scrollingElement];
+                    doc.scrollAreas = Array.from(doc.body ? doc.body.querySelectorAll('*') : []).filter(
+                        el => (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth) && /auto|scroll/.test(frame.contentWindow.getComputedStyle(el).overflow)
+                    );
+                }
+                return [doc.scrollingElement, ...doc.scrollAreas];
+            }
 
-  async function convert() {
-    if (inputMode === 'text') {
-      originalText = textInput.value;
-      if (originalText.length === 0) return;
-      selectedFile = null;
-      hadBOM = false;
-    } else if (!selectedFile) {
-      return;
-    }
-    convertBtn.disabled = true;
-    setStatus('正在準備字形轉換元件……');
-    try {
-      const OpenCC = await loadConverter();
-      // opencc-js 的 to 欄位要使用 locale（tw），不能填配置名稱（例如 s2twp）；
-      // 使用 tw 只轉成台灣正體字形，不額外改寫成台灣慣用詞。
-      if (!OpenCC || typeof OpenCC.Converter !== 'function') {
-        throw new Error('轉換元件載入成功，但找不到 Converter API。請重新整理頁面後再試。');
-      }
-      const converter = OpenCC.Converter({ from: 'cn', to: 'tw' });
-      // 用語詞表先對原文套用，這樣「软件 → 軟體」等簡體詞條也能被正確偵測。
-      // 完全相同的替換（例如「返回 → 返回」）會略過，不列在結果清單。
-      appliedVocabulary = [];
-      const found = new Map();
-      const convertText = text => {
-        if (convertVocabulary.checked) {
-          const vocabularyResult = applyVocabulary(text);
-          text = vocabularyResult.text;
-          for (const [term, count] of vocabularyResult.found) found.set(term, (found.get(term) || 0) + count);
-        }
-        return converter(text);
-      };
-      // 不拆段、不 trim、不改換行；HTML 檔案只轉換文字內容。
-      const result = inputMode === 'file' && isHtmlFile(selectedFile)
-        ? convertHtml(originalText, convertText, sourceEncoding !== 'utf-8')
-        : convertText(originalText);
-      if (convertVocabulary.checked) appliedVocabulary = found;
-      convertedText = result;
-      renderPreview(inputMode === 'file' && isHtmlFile(selectedFile));
-      stats.textContent = '原文 ' + originalText.length.toLocaleString() + ' 字元；轉換後 ' + convertedText.length.toLocaleString() + ' 字元。' + (convertVocabulary.checked ? ' 已套用台灣用語對照。' : ' 僅轉換字形。');
-      renderVocabulary(appliedVocabulary);
-      previewPanel.classList.remove('hidden');
-      downloadBtn.disabled = false;
-      setStatus(inputMode === 'text' ? '轉換完成。請確認左右對照與用語清單，再複製轉換後文字。' : '轉換完成。請確認左右對照與用語清單，再下載檔案。');
-    } catch (error) {
-      setStatus('轉換失敗：' + error.message);
-    } finally {
-      convertBtn.disabled = false;
-    }
-  }
+            function follow(source, target) {
+                for (const[position, size, view]of [['scrollTop', 'scrollHeight', 'clientHeight'], ['scrollLeft', 'scrollWidth', 'clientWidth']]) {
+                    const sourceRange = source[size] - source[view];
+                    const targetRange = target[size] - target[view];
+                    const ratio = sourceRange > 0 ? source[position] / sourceRange : 0;
+                    // instant：避免網頁設定的平滑捲動造成兩邊互相拉扯。
+                    target.scrollTo({
+                        [position === 'scrollTop' ? 'top' : 'left']: ratio * Math.max(targetRange, 0),
+                        behavior: 'instant'
+                    });
+                }
+            }
 
-  async function download() {
-    if (convertedText === null || (inputMode === 'file' && !selectedFile)) return;
-    if (inputMode === 'text') {
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(convertedText);
-        } else {
-          const temp = document.createElement('textarea');
-          temp.value = convertedText;
-          temp.style.position = 'fixed';
-          temp.style.opacity = '0';
-          document.body.appendChild(temp);
-          temp.select();
-          const copied = document.execCommand('copy');
-          temp.remove();
-          if (!copied) throw new Error('瀏覽器不支援自動複製');
-        }
-        setStatus('已複製轉換後的完整文字，可以直接貼上使用。');
-      } catch (error) {
-        setStatus('複製失敗，請確認瀏覽器允許剪貼簿存取，或手動選取預覽文字複製。');
-      }
-      return;
-    }
-    const isHtml = isHtmlFile(selectedFile);
-    // 非 UTF-8 且沒有編碼宣告的 HTML 補上 BOM，讓瀏覽器能正確辨識。
-    const needsBOM = hadBOM || (isHtml && sourceEncoding !== 'utf-8' && !/<meta\b[^>]*charset\s*=/i.test(convertedText));
-    const output = (needsBOM ? '\uFEFF' : '') + convertedText;
-    const blob = new Blob([output], { type: (isHtml ? 'text/html' : 'text/plain') + ';charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const base = selectedFile.name.replace(/\.(txt|html?)$/i, '');
-    const extension = isHtml ? (/\.htm$/i.test(selectedFile.name) ? '.htm' : '.html') : '.txt';
-    a.href = url;
-    a.download = base + '_繁體' + extension;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setStatus('已開始下載：' + a.download);
-  }
+            function syncPair(a, b) {
+                const read = el => el.scrollTop + ',' + el.scrollLeft;
+                const moved = el => lastScroll.has(el) && lastScroll.get(el) !== read(el);
+                if (moved(a))
+                    follow(a, b);
+                else
+                    if (moved(b))
+                        follow(b, a);
+                lastScroll.set(a, read(a));
+                lastScroll.set(b, read(b));
+            }
 
-  function reset() {
-    selectedFile = null;
-    textInput.value = '';
-    setInputMode('file');
-    originalText = '';
-    convertedText = '';
-    fileInput.value = '';
-    filename.textContent = '尚未選擇檔案';
-    preview.textContent = '';
-    originalPreview.textContent = '';
-    originalFrame.removeAttribute('srcdoc');
-    resultFrame.removeAttribute('srcdoc');
-    stats.textContent = '';
-    vocabularyList.replaceChildren();
-    vocabularyPanel.classList.add('hidden');
-    appliedVocabulary = [];
-    previewPanel.classList.add('hidden');
-    convertBtn.disabled = true;
-    downloadBtn.disabled = true;
-    setStatus('');
-  }
+            function syncPreviews() {
+                if (!previewPanel.classList.contains('hidden')) {
+                    syncPair(originalPreview, preview);
+                    const originals = scrollTargets(originalFrame);
+                    const results = scrollTargets(resultFrame);
+                    for (let i = 0; i < Math.min(originals.length, results.length); i++)
+                        syncPair(originals[i], results[i]);
+                }
+                requestAnimationFrame(syncPreviews);
+            }
+            requestAnimationFrame(syncPreviews);
 
-  fileInput.addEventListener('change', e => readFile(e.target.files[0]));
-  fileModeBtn.addEventListener('click', () => setInputMode('file'));
-  textModeBtn.addEventListener('click', () => setInputMode('text'));
-  textInput.addEventListener('input', () => {
-    if (inputMode !== 'text') return;
-    originalText = textInput.value;
-    convertBtn.disabled = textInput.value.length === 0;
-    downloadBtn.disabled = true;
-    convertedText = '';
-    previewPanel.classList.add('hidden');
-    vocabularyPanel.classList.add('hidden');
-    setStatus(textInput.value.length ? '文字已輸入，按「轉換文字」即可轉換。' : '請先貼上要轉換的文字。');
-  });
-  convertBtn.addEventListener('click', convert);
-  downloadBtn.addEventListener('click', download);
-  resetBtn.addEventListener('click', reset);
-  document.querySelectorAll('input[name="direction"]').forEach(el => {
-    el.addEventListener('change', () => {
-      if (convertedText !== '') setStatus('轉換方向已變更，請再次按「轉換文字」以更新結果。');
-    });
-  });
-  ['dragenter', 'dragover'].forEach(name => dropzone.addEventListener(name, e => {
-    e.preventDefault(); dropzone.classList.add('dragover');
-  }));
-  ['dragleave', 'drop'].forEach(name => dropzone.addEventListener(name, e => {
-    e.preventDefault(); dropzone.classList.remove('dragover');
-  }));
-  dropzone.addEventListener('drop', e => {
-    const file = e.dataTransfer && e.dataTransfer.files[0];
-    if (file) readFile(file);
-  });
-})();
-</script>
+            function renderVocabulary(found) {
+                vocabularyList.replaceChildren();
+                if (!convertVocabulary.checked) {
+                    vocabularyPanel.classList.add('hidden');
+                    return;
+                }
+                vocabularyPanel.classList.remove('hidden');
+                if (!found || found.size === 0) {
+                    const li = document.createElement('li');
+                    li.textContent = '本次沒有找到詞彙表中可替換的用語。';
+                    vocabularyList.appendChild(li);
+                    return;
+                }
+                for (const[term, count]of found) {
+                    const li = document.createElement('li');
+                    li.textContent = term + '（' + count + ' 次）';
+                    vocabularyList.appendChild(li);
+                }
+            }
+
+            function setInputMode(mode) {
+                inputMode = mode;
+                const isFile = mode === 'file';
+                fileModePanel.classList.toggle('hidden', !isFile);
+                textModePanel.classList.toggle('hidden', isFile);
+                fileModeBtn.classList.toggle('active', isFile);
+                textModeBtn.classList.toggle('active', !isFile);
+                fileModeBtn.setAttribute('aria-pressed', String(isFile));
+                textModeBtn.setAttribute('aria-pressed', String(!isFile));
+                downloadBtn.textContent = isFile ? '下載轉換後檔案' : '複製轉換後文字';
+                if (isFile) {
+                    convertBtn.disabled = !selectedFile;
+                    setStatus(selectedFile ? '檔案已準備好，按「轉換文字」即可轉換。' : '');
+                } else {
+                    selectedFile = null;
+                    originalText = textInput.value;
+                    convertBtn.disabled = textInput.value.length === 0;
+                    setStatus(textInput.value.length ? '文字已輸入，按「轉換文字」即可轉換。' : '貼上文字後，按「轉換文字」即可轉換。');
+                }
+            }
+
+            async function convert() {
+                if (inputMode === 'text') {
+                    originalText = textInput.value;
+                    if (originalText.length === 0)
+                        return;
+                    selectedFile = null;
+                    hadBOM = false;
+                } else
+                    if (!selectedFile) {
+                        return;
+                    }
+                convertBtn.disabled = true;
+                setStatus('正在準備字形轉換元件……');
+                try {
+                    const OpenCC = await loadConverter();
+                    // opencc-js 的 to 欄位要使用 locale（tw），不能填配置名稱（例如 s2twp）；
+                    // 使用 tw 只轉成台灣正體字形，不額外改寫成台灣慣用詞。
+                    if (!OpenCC || typeof OpenCC.Converter !== 'function') {
+                        throw new Error('轉換元件載入成功，但找不到 Converter API。請重新整理頁面後再試。');
+                    }
+                    const converter = OpenCC.Converter({
+                        from : 'cn',
+                        to: 'tw'
+                    });
+                    // 用語詞表先對原文套用，這樣「软件 → 軟體」等簡體詞條也能被正確偵測。
+                    // 完全相同的替換（例如「返回 → 返回」）會略過，不列在結果清單。
+                    appliedVocabulary = [];
+                    const found = new Map();
+                    const convertText = text => {
+                        if (convertVocabulary.checked) {
+                            const vocabularyResult = applyVocabulary(text);
+                            text = vocabularyResult.text;
+                            for (const[term, count]of vocabularyResult.found)
+                                found.set(term, (found.get(term) || 0) + count);
+                        }
+                        return converter(text);
+                    };
+                    const isEpub = inputMode === 'file' && isEpubFile(selectedFile);
+                    if (isEpub) {
+                        const file = selectedFile;
+                        const output = await convertEpub(epub, convertText);
+                        if (selectedFile !== file)
+                            return; // 轉換期間已清除或改選檔案
+                        epubOutput = output.blob;
+                        originalText = output.before;
+                        convertedText = output.after;
+                        if (convertVocabulary.checked)
+                            appliedVocabulary = found;
+                        renderPreview(false);
+                        stats.textContent = '已更新 ' + output.changed + ' 個文字檔，其餘檔案原封不動。' + (convertVocabulary.checked ? ' 已套用台灣用語對照。' : ' 僅轉換字形。');
+                        renderVocabulary(appliedVocabulary);
+                        previewPanel.classList.remove('hidden');
+                        downloadBtn.disabled = false;
+                        setStatus('轉換完成。請確認左右對照與用語清單，再下載 EPUB。');
+                        return;
+                    }
+                    // 不拆段、不 trim、不改換行；HTML 檔案只轉換文字內容。
+                    const result = inputMode === 'file' && isHtmlFile(selectedFile) ? convertHtml(originalText, convertText, sourceEncoding !== 'utf-8') : convertText(originalText);
+                    if (convertVocabulary.checked)
+                        appliedVocabulary = found;
+                    convertedText = result;
+                    renderPreview(inputMode === 'file' && isHtmlFile(selectedFile));
+                    stats.textContent = '原文 ' + originalText.length.toLocaleString() + ' 字元；轉換後 ' + convertedText.length.toLocaleString() + ' 字元。' + (convertVocabulary.checked ? ' 已套用台灣用語對照。' : ' 僅轉換字形。');
+                    renderVocabulary(appliedVocabulary);
+                    previewPanel.classList.remove('hidden');
+                    downloadBtn.disabled = false;
+                    setStatus(inputMode === 'text' ? '轉換完成。請確認左右對照與用語清單，再複製轉換後文字。' : '轉換完成。請確認左右對照與用語清單，再下載檔案。');
+                } catch (error) {
+                    setStatus('轉換失敗：' + error.message);
+                } finally {
+                    convertBtn.disabled = false;
+                }
+            }
+
+            async function download() {
+                if (convertedText === null || (inputMode === 'file' && !selectedFile))
+                    return;
+                if (inputMode === 'text') {
+                    try {
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                            await navigator.clipboard.writeText(convertedText);
+                        } else {
+                            const temp = document.createElement('textarea');
+                            temp.value = convertedText;
+                            temp.style.position = 'fixed';
+                            temp.style.opacity = '0';
+                            document.body.appendChild(temp);
+                            temp.select();
+                            const copied = document.execCommand('copy');
+                            temp.remove();
+                            if (!copied)
+                                throw new Error('瀏覽器不支援自動複製');
+                        }
+                        setStatus('已複製轉換後的完整文字，可以直接貼上使用。');
+                    } catch (error) {
+                        setStatus('複製失敗，請確認瀏覽器允許剪貼簿存取，或手動選取預覽文字複製。');
+                    }
+                    return;
+                }
+                if (isEpubFile(selectedFile)) {
+                    if (epubOutput)
+                        saveBlob(epubOutput, selectedFile.name.replace(/\.epub$/i, '') + '_繁體.epub');
+                    return;
+                }
+                const isHtml = isHtmlFile(selectedFile);
+                // 非 UTF-8 且沒有編碼宣告的 HTML 補上 BOM，讓瀏覽器能正確辨識。
+                const needsBOM = hadBOM || (isHtml && sourceEncoding !== 'utf-8' && !/<meta\b[^>]*charset\s*=/i.test(convertedText));
+                const output = (needsBOM ? '\uFEFF' : '') + convertedText;
+                const blob = new Blob([output], {
+                    type: (isHtml ? 'text/html' : 'text/plain') + ';charset=utf-8'
+                });
+                const base = selectedFile.name.replace(/\.(txt|html?)$/i, '');
+                const extension = isHtml ? (/\.htm$/i.test(selectedFile.name) ? '.htm' : '.html') : '.txt';
+                saveBlob(blob, base + '_繁體' + extension);
+            }
+
+            function saveBlob(blob, name) {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = name;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                setStatus('已開始下載：' + a.download);
+            }
+
+            function reset() {
+                selectedFile = null;
+                epub = null;
+                epubOutput = null;
+                textInput.value = '';
+                setInputMode('file');
+                originalText = '';
+                convertedText = '';
+                fileInput.value = '';
+                filename.textContent = '尚未選擇檔案';
+                preview.textContent = '';
+                originalPreview.textContent = '';
+                originalFrame.removeAttribute('srcdoc');
+                resultFrame.removeAttribute('srcdoc');
+                stats.textContent = '';
+                vocabularyList.replaceChildren();
+                vocabularyPanel.classList.add('hidden');
+                appliedVocabulary = [];
+                previewPanel.classList.add('hidden');
+                convertBtn.disabled = true;
+                downloadBtn.disabled = true;
+                setStatus('');
+            }
+
+            fileInput.addEventListener('change', e => readFile(e.target.files[0]));
+            fileModeBtn.addEventListener('click', () => setInputMode('file'));
+            textModeBtn.addEventListener('click', () => setInputMode('text'));
+            textInput.addEventListener(
+                'input',
+                () => {
+                    if (inputMode !== 'text')
+                        return;
+                    originalText = textInput.value;
+                    convertBtn.disabled = textInput.value.length === 0;
+                    downloadBtn.disabled = true;
+                    convertedText = '';
+                    previewPanel.classList.add('hidden');
+                    vocabularyPanel.classList.add('hidden');
+                    setStatus(textInput.value.length ? '文字已輸入，按「轉換文字」即可轉換。' : '請先貼上要轉換的文字。');
+                }
+            );
+            convertBtn.addEventListener('click', convert);
+            downloadBtn.addEventListener('click', download);
+            resetBtn.addEventListener('click', reset);
+            document.querySelectorAll('input[name="direction"]').forEach(
+                el => {
+                    el.addEventListener('change', () => {
+                        if (convertedText !== '')
+                            setStatus('轉換方向已變更，請再次按「轉換文字」以更新結果。');
+                    });
+                }
+            );
+            ['dragenter', 'dragover'].forEach(
+                name => dropzone.addEventListener(name, e => {
+                    e.preventDefault();
+                    dropzone.classList.add('dragover');
+                })
+            );
+            ['dragleave', 'drop'].forEach(
+                name => dropzone.addEventListener(name, e => {
+                    e.preventDefault();
+                    dropzone.classList.remove('dragover');
+                })
+            );
+            dropzone.addEventListener('drop', e => {
+                const file = e.dataTransfer && e.dataTransfer.files[0];
+                if (file)
+                    readFile(file);
+            });
+        })();
+    </script>
 </body>
 </html>
