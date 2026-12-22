@@ -311,6 +311,63 @@
             overflow-wrap: anywhere;
             padding: 2px 0;
         }
+        .replace-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: flex-end;
+        }
+        .replace-row label {
+            flex: 1 1 180px;
+            font-weight: 700;
+            font-size: .92rem;
+        }
+        .replace-row input {
+            display: block;
+            width: 100%;
+            margin-top: 4px;
+            padding: 11px 12px;
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            background: var(--panel);
+            color: var(--text);
+            font: inherit;
+        }
+        .hit-list {
+            list-style: none;
+            margin: 10px 0;
+            padding: 0;
+            max-height: 460px;
+            overflow: auto;
+        }
+        .hit-list li {
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            padding: 10px 13px;
+            margin-bottom: 8px;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+        }
+        .hit-list small {
+            display: block;
+            color: var(--muted);
+        }
+        .hit-list mark {
+            background: var(--original-line);
+            color: #1f1600;
+            border-radius: 3px;
+        }
+        .hit-list del {
+            color: var(--muted);
+        }
+        .hit-list ins {
+            background: var(--result-line);
+            color: #04261a;
+            border-radius: 3px;
+            text-decoration: none;
+            font-weight: 700;
+            margin-left: 2px;
+        }
         .hidden {
             display: none !important;
         }
@@ -387,6 +444,14 @@
                 <p class="notice">只列出這份文件中實際找到並替換的詞彙，並顯示出現次數。</p>
                 <ul id="vocabularyList" class="term-list"></ul>
             </section>
+            <section style="margin-top:18px"> <span class="field-label">搜尋與取代</span>
+                <div class="replace-row"> <label>搜尋字<input type="text" id="findInput" autocomplete="off"></label> <label>取代成<input type="text" id="replaceInput" autocomplete="off" placeholder="留空＝刪除"></label> <button type="button" id="findBtn">搜尋</button> <button type="button" class="primary" id="replaceBtn">全部取代</button>
+                </div>
+                <p class="notice">取代轉換後文件裡所有相符的字，下載的檔案也會一起更新。HTML／EPUB 只改文字，不改標籤；被標籤從中間隔開的詞不會比對到。</p>
+                <div id="hitSummary" role="status" style="margin-top:10px;font-weight:700"></div>
+                <ul id="hitList" class="hit-list hidden"></ul> <button type="button" id="moreBtn" class="hidden">顯示更多</button>
+                <ul id="ruleList" class="term-list"></ul> <button type="button" id="undoBtn" class="hidden">復原全部取代</button>
+            </section>
         </section>
         <section class="panel"> <span class="field-label">轉換原則</span>
             <ul class="notice">
@@ -441,6 +506,7 @@
             let appliedVocabulary = [];
             let epub = null; // 讀入的 EPUB：壓縮檔項目與要轉換的文字檔
             let epubOutput = null; // 轉換後的 EPUB（Blob）
+            let rules = []; // 使用者的搜尋取代：{ find, replacement, count }
 
             // OpenCC 字形轉換後的常見大陸用語 → 台灣用語對照。只在勾選時套用。
             // 這是常用詞表，不可能涵蓋所有領域或語境；替換結果會在下方列出供人工核對。
@@ -719,6 +785,207 @@
             function setStatus(message) {
                 status.textContent = message;
             }
+
+            // 一般文字比對（不是正規表示式）。HTML／XML 中避開 &amp; 這類實體，並跳脫特殊符號。
+            function applyRules(text, isMarkup) {
+                if (isMarkup && text.startsWith('<![CDATA['))
+                    return '<![CDATA[' + applyRules(text.slice(9, -3), false) + ']]>';
+                const escapeMarkup = v => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                for (const rule of rules) {
+                    const find = isMarkup ? escapeMarkup(rule.find) : rule.find;
+                    const replacement = isMarkup ? escapeMarkup(rule.replacement) : rule.replacement;
+                    const re = new RegExp(escapeRegExp(find) + (isMarkup ? '|&#?\\w+;' : ''), 'g');
+                    text = text.replace(re, match => {
+                        if (match !== find)
+                            return match;
+                        rule.count++;
+                        return replacement;
+                    });
+                }
+                return text;
+            }
+
+            function renderRules() {
+                $('ruleList').replaceChildren(
+                    ...rules.map(
+                        rule => {
+                            const li = document.createElement('li');
+                            li.textContent = rule.find + ' → ' + (rule.replacement || '（刪除）') + '（' + rule.count + ' 次）';
+                            return li;
+                        }
+                    )
+                );
+                $('undoBtn').classList.toggle('hidden', rules.length === 0);
+            }
+
+            let segments = []; // 轉換後、尚未取代的文字段落：{ source, text }
+            let hits = null; // 目前列出的搜尋結果
+            let shown = 0;
+
+            function clearHits() {
+                hits = null;
+                shown = 0;
+                $('hitSummary').textContent = '';
+                $('hitList').replaceChildren();
+                $('hitList').classList.add('hidden');
+                $('moreBtn').classList.add('hidden');
+            }
+
+            function decodeSegment(text, isMarkup) {
+                if (!isMarkup)
+                    return text;
+                if (text.startsWith('<![CDATA['))
+                    return text.slice(9, -3);
+                const box = document.createElement('textarea'); // 只解讀實體，不會產生元素
+                box.innerHTML = text.replace(/</g, '&lt;');
+                return box.value;
+            }
+
+            const applyPlain = (text, list) => list.reduce((value, rule) => value.split(rule.find).join(rule.replacement), text);
+
+            // 列出每個相符處與前後各一句。replaced 有值時，顯示「原字 → 新字」。
+            function showHits(find, replaced) {
+                clearHits();
+                const applied = replaced ? rules.slice(0, -1) : rules;
+                const documents = new Map();
+                for (const segment of segments) {
+                    let doc = documents.get(segment.source);
+                    if (!doc)
+                        documents.set(segment.source, doc = {
+                            text: '',
+                            matches:[]
+                        });
+                    const value = applyPlain(segment.text, applied);
+                    for (let at = value.indexOf(find); at !== -1; at = value.indexOf(find, at + find.length))
+                        doc.matches.push(doc.text.length + at);
+                    doc.text += value;
+                }
+                hits = [];
+                let total = 0;
+                for (const[source, doc]of documents) {
+                    if (!doc.matches.length)
+                        continue;
+                        // 句子邊界：句末標點（含後引號）或換行。
+                    const bounds = [0];
+                    for (const m of doc.text.matchAll(/(?:[。！？!?…]+[」』”’）)]*\s*|\n\s*)/g))
+                        bounds.push(m.index + m[0].length);
+                    bounds.push(doc.text.length);
+                    let sentence = 0;
+                    let last = null;
+                    for (const at of doc.matches) {
+                        total++;
+                        while (sentence < bounds.length - 2 && bounds[sentence + 1] <= at)
+                            sentence++;
+                        const start = Math.max(bounds[Math.max(sentence - 1, 0)], at - 80);
+                        const end = Math.min(bounds[Math.min(sentence + 2, bounds.length - 1)], at + find.length + 80);
+                        // 範圍重疊的相符處合併成同一則，避免重複列出。
+                        if (last && at < last.end) {
+                            last.end = Math.max(last.end, end);
+                            last.matches.push(at);
+                        } else {
+                            hits.push(last = {
+                                source,
+                                text: doc.text,
+                                start,
+                                end,
+                                matches:[at]
+                            });
+                        }
+                    }
+                }
+                hits.find = find;
+                hits.replacement = replaced ? replaced.replacement : null;
+                $('hitSummary').textContent = total ? (replaced ? '已取代 ' : '找到 ') + total + ' 處「' + find + '」，列出 ' + hits.length + ' 段。' : '找不到「' + find + '」。';
+                $('hitList').classList.toggle('hidden', !total);
+                $('hitList').scrollTop = 0;
+                renderMoreHits();
+            }
+
+            function renderMoreHits() {
+                const { find, replacement } = hits;
+                const element = (tag, text) => {
+                    const node = document.createElement(tag);
+                    node.textContent = text;
+                    return node;
+                };
+                // 前後文套用同一組取代，看到的就是取代後的樣子。
+                const context = text => {
+                    const value = replacement === null ? text : text.split(find).join(replacement);
+                    return value.replace(/\s*\n\s*/g, '\n');
+                };
+                for (const hit of hits.slice(shown, shown + 100)) {
+                    const li = document.createElement('li');
+                    if (hit.source)
+                        li.append(element('small', hit.source));
+                    let at = hit.start;
+                    if (at > 0 && hit.text[at - 1] !== '\n')
+                        li.append('…');
+                    for (const match of hit.matches) {
+                        li.append(context(hit.text.slice(at, match)).replace(/^\s+/, ''));
+                        if (replacement === null)
+                            li.append(element('mark', find));
+                        else {
+                            li.append(element('del', find));
+                            if (replacement)
+                                li.append(element('ins', replacement));
+                        }
+                        at = match + find.length;
+                    }
+                    li.append(context(hit.text.slice(at, hit.end)).replace(/\s+$/, ''));
+                    if (hit.end < hit.text.length)
+                        li.append('…');
+                    $('hitList').append(li);
+                }
+                shown = Math.min(shown + 100, hits.length);
+                $('moreBtn').classList.toggle('hidden', shown >= hits.length);
+            }
+
+            function search() {
+                const find = $('findInput').value;
+                if (!find) {
+                    setStatus('請先輸入要搜尋的字。');
+                    return;
+                }
+                showHits(find);
+            }
+
+            function clearRules() {
+                clearHits();
+                rules = [];
+                renderRules();
+            }
+
+            // 每次取代都從原文重新轉換再套用全部規則，復原時不會有殘留。
+            async function rerun() {
+                $('replaceBtn').disabled = $('undoBtn').disabled = $('findBtn').disabled = true;
+                const ok = await convert();
+                $('replaceBtn').disabled = $('undoBtn').disabled = $('findBtn').disabled = false;
+                return ok;
+            }
+
+            async function replaceAll() {
+                const find = $('findInput').value;
+                if (!find) {
+                    setStatus('請先輸入要搜尋的字。');
+                    return;
+                }
+                const rule = {
+                    find,
+                    replacement: $('replaceInput').value,
+                    count: 0
+                };
+                rules.push(rule);
+                if (!await rerun() || !rules.includes(rule))
+                    return;
+                showHits(find, rule);
+                if (rule.count === 0) {
+                    rules.pop();
+                    renderRules();
+                    setStatus('找不到「' + find + '」，沒有任何變更。');
+                } else {
+                    setStatus('已將「' + find + '」取代 ' + rule.count + ' 處。');
+                }
+            }
             function getDirection() {
                 return document.querySelector('input[name="direction"]:checked').value;
             }
@@ -967,8 +1234,6 @@
                 const replaced = new Map();
                 const before = [];
                 const after = [];
-                // 純英數與空白的段落不需要轉換，略過可加快大型書籍的處理。
-                const convertNonAscii = text => /[^\x00-\x7F]/.test(text) ? convertText(text) : text;
                 let done = 0;
                 for (const name of book.order) {
                     setStatus('正在轉換 EPUB……（' + (++done) + '／' + book.order.length + '）');
@@ -978,7 +1243,8 @@
                     const decoded = decodeBytes(bytes, true);
                     const text = decoded.text.replace(/^\uFEFF/, '');
                     const isUtf8 = decoded.encoding === 'utf-8';
-                    let result = convertHtml(text, convertNonAscii, !isUtf8, true);
+                    const source = name.split('/').pop();
+                    let result = convertHtml(text, segment => convertText(segment, source), !isUtf8, true);
                     if (book.chapters.has(name)) {
                         before.push(plainText(text));
                         after.push(plainText(result));
@@ -1069,6 +1335,7 @@
                 selectedFile = file;
                 epub = null;
                 epubOutput = null;
+                clearRules();
                 convertBtn.disabled = true;
                 originalText = '';
                 convertedText = '';
@@ -1338,6 +1605,11 @@
             }
 
             function setInputMode(mode) {
+                if (mode !== inputMode) {
+                    clearRules();
+                    previewPanel.classList.add('hidden');
+                    downloadBtn.disabled = true;
+                }
                 inputMode = mode;
                 const isFile = mode === 'file';
                 fileModePanel.classList.toggle('hidden', !isFile);
@@ -1370,6 +1642,7 @@
                         return;
                     }
                 convertBtn.disabled = true;
+                downloadBtn.disabled = true;
                 setStatus('正在準備字形轉換元件……');
                 try {
                     const OpenCC = await loadConverter();
@@ -1395,10 +1668,24 @@
                         }
                         return converter(text);
                     };
+                    rules.forEach(rule => {
+                        rule.count = 0;
+                    });
+                    const isMarkup = inputMode === 'file' && (isHtmlFile(selectedFile) || isEpubFile(selectedFile));
+                    segments = [];
+                    // 純英數與空白的段落不需要轉換，略過可加快大型書籍的處理。
+                    const convertAndReplace = (text, source = '') => {
+                        const converted = /[^\x00-\x7F]/.test(text) ? convertText(text) : text;
+                        segments.push({
+                            source,
+                            text: decodeSegment(converted, isMarkup)
+                        });
+                        return applyRules(converted, isMarkup);
+                    };
                     const isEpub = inputMode === 'file' && isEpubFile(selectedFile);
                     if (isEpub) {
                         const file = selectedFile;
-                        const output = await convertEpub(epub, convertText);
+                        const output = await convertEpub(epub, convertAndReplace);
                         if (selectedFile !== file)
                             return; // 轉換期間已清除或改選檔案
                         epubOutput = output.blob;
@@ -1411,21 +1698,26 @@
                         renderVocabulary(appliedVocabulary);
                         previewPanel.classList.remove('hidden');
                         downloadBtn.disabled = false;
+                        renderRules();
                         setStatus('轉換完成。請確認左右對照與用語清單，再下載 EPUB。');
-                        return;
+                        return true;
                     }
                     // 不拆段、不 trim、不改換行；HTML 檔案只轉換文字內容。
-                    const result = inputMode === 'file' && isHtmlFile(selectedFile) ? convertHtml(originalText, convertText, sourceEncoding !== 'utf-8') : convertText(originalText);
+                    const result = inputMode === 'file' && isHtmlFile(selectedFile) ? convertHtml(originalText, convertAndReplace, sourceEncoding !== 'utf-8') : convertAndReplace(originalText);
                     if (convertVocabulary.checked)
                         appliedVocabulary = found;
                     convertedText = result;
                     renderPreview(inputMode === 'file' && isHtmlFile(selectedFile));
                     stats.textContent = '原文 ' + originalText.length.toLocaleString() + ' 字元；轉換後 ' + convertedText.length.toLocaleString() + ' 字元。' + (convertVocabulary.checked ? ' 已套用台灣用語對照。' : ' 僅轉換字形。');
                     renderVocabulary(appliedVocabulary);
+                    renderRules();
                     previewPanel.classList.remove('hidden');
                     downloadBtn.disabled = false;
                     setStatus(inputMode === 'text' ? '轉換完成。請確認左右對照與用語清單，再複製轉換後文字。' : '轉換完成。請確認左右對照與用語清單，再下載檔案。');
+                    return true;
                 } catch (error) {
+                    clearRules();
+                    previewPanel.classList.add('hidden');
                     setStatus('轉換失敗：' + error.message);
                 } finally {
                     convertBtn.disabled = false;
@@ -1490,6 +1782,8 @@
                 selectedFile = null;
                 epub = null;
                 epubOutput = null;
+                clearRules();
+                $('findInput').value = $('replaceInput').value = '';
                 textInput.value = '';
                 setInputMode('file');
                 originalText = '';
@@ -1519,6 +1813,7 @@
                     if (inputMode !== 'text')
                         return;
                     originalText = textInput.value;
+                    clearRules();
                     convertBtn.disabled = textInput.value.length === 0;
                     downloadBtn.disabled = true;
                     convertedText = '';
@@ -1530,6 +1825,28 @@
             convertBtn.addEventListener('click', convert);
             downloadBtn.addEventListener('click', download);
             resetBtn.addEventListener('click', reset);
+            $('replaceBtn').addEventListener('click', replaceAll);
+            $('findBtn').addEventListener('click', search);
+            $('moreBtn').addEventListener('click', renderMoreHits);
+            for (const[id, action]of [['findInput', search], ['replaceInput', replaceAll]])
+                $(id).addEventListener(
+                    'keydown',
+                    e => {
+                        if (e.key === 'Enter' && !e.isComposing && !$('replaceBtn').disabled)
+                            action();
+                    }
+                );
+            $('undoBtn').addEventListener(
+                'click',
+                async() => {
+                    clearRules();
+                    if (await rerun()) {
+                        if ($('findInput').value)
+                            search();
+                        setStatus('已復原所有取代。');
+                    }
+                }
+            );
             document.querySelectorAll('input[name="direction"]').forEach(
                 el => {
                     el.addEventListener('change', () => {
