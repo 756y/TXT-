@@ -330,10 +330,41 @@
   };
   const overPattern = new RegExp('(' + Object.keys(overConversions).join('|') + ')', 'g');
 
+  // 「班长发来」會被字典誤讀成「长发」而變成「髮來」。在職稱等詞和「发＋動詞」之間先斷開。
+  const sendBoundary = new RegExp('(?<=(?:[班组队部店校局厂科处会院所市县村站团营连社首师学董事厅司府镇区园馆台场舰船机列家群]长' +
+    '|经理|助理|代理|总理|总结|团结|集结|奖金|资金|现金|租金|押金|基金|表白|明白|对白|告白|放假|请假|暑假|寒假|休假))' +
+    '(?=发(?![型丝色带夹廊梢际圈量质根髻尾簪女男飘披垂及]))' +
+    // 「挥手表示」不是「手表」
+    '|(?<![怀名])(?=表[示达现情白决扬彰明])', 'g');
+  // 再用瀏覽器內建斷詞：「发」開頭的詞（发言、发布、发脾气……）就不是頭髮，在前面斷開。
+  const segmenter = window.Intl && Intl.Segmenter ? new Intl.Segmenter('zh', { granularity: 'word' }) : null;
+  const hairWord = /^发(型|丝|色|带|夹|廊|梢|际|圈|量|质|根|髻|尾|簪|箍|卡|网|油|蜡|胶|饰|套|辫)/;
+  function convertInParts(text, opencc) {
+    let pieces = text.split(sendBoundary);
+    if (segmenter && text.includes('发')) {
+      pieces = pieces.flatMap(piece => {
+        const cuts = [0];
+        for (const { segment, index } of segmenter.segment(piece)) {
+          if (index && segment.length > 1 && segment[0] === '发' && !hairWord.test(segment)) cuts.push(index);
+        }
+        return cuts.map((start, i) => piece.slice(start, cuts[i + 1]));
+      });
+    }
+    return pieces.map(opencc).join('');
+  }
+
   // 原文本來就寫成這些字的地方（奇數段）原樣保留，只修正轉換產生的。
   function fixOverConversion(text, opencc) {
-    return text.split(overPattern).map((part, index) => index % 2 ? part : opencc(part)
+    return text.split(overPattern).map((part, index) => index % 2 ? part : convertInParts(part, opencc)
       .replace(overPattern, word => overConversions[word])
+      // 「髮」後面接這些動詞時幾乎都是「發」；頭髮、金髮、她的長髮這類真的頭髮除外。
+      .replace(/(?<![頭毛秀白黑金銀紅假鬢]|頭長|的長)髮(?=[來送出了配給生現布佈展言])/g, '發')
+      .replace(/溼/g, '濕')
+      .replace(/(?<=髮)幹|(?<=[發衣曬吹擦烘晾]|衣服|眼淚)幹(?=[了燥,，。！？!?]|$)/g, '乾')
+      // 表示禁止的「不准」；「算得不準」這類保留。
+      .replace(/(?<![得算測看很太])不準(?=[你我他她它您進出動說走去來再許在吸拍帶用靠碰])/g, '不准')
+      // 餵食的「喂」沒被字典轉到時補上。
+      .replace(/(?<=[別先再])喂|喂(?=[狗貓魚雞奶飯藥食])/g, '餵')
       // 打招呼的「喂」：只改句首且後面接標點的，「餵食」「別餵。」不受影響。
       .replace(/(^|[「『“"\s。！？!?])餵(?=[，,！!？?…～~—])/g, '$1喂')
     ).join('');
@@ -602,7 +633,7 @@
           return;
         }
         const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js';
+        script.src = 'https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/umd/full.js';
         script.onload = () => {
           if (window.OpenCC && typeof window.OpenCC.Converter === 'function') resolve(window.OpenCC);
           else {
