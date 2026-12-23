@@ -212,7 +212,8 @@
     <ul class="notice">
       <li>使用 OpenCC 的台灣正體字形字典；未勾選用語轉換時，只轉字形，不做「软件 → 軟體」這類用詞改寫。</li>
       <li>勾選「中國大陸用語 → 台灣常用用語」後，會套用內建常見詞彙表，並列出本次實際替換的詞彙與次數。詞彙仍可能因語境而需人工校對。</li>
-      <li>「背」一律維持「背」（背包、背著手），不會轉成「揹」；原文本來就寫「揹」的才保留。</li>
+      <li>自動修正常見的轉換過頭：胡同（不寫衚衕）、背（不寫揹）、台、秘、了解、家具、枴、岩、呆、升、毀、槍、庵、凌、暗、藥、弦、嘆、果、鋤、矩、俊，以及打招呼的「喂」。原文本來就這樣寫的則保留。</li>
+      <li>姓氏與人名可能被誤轉（例如 范→範、余→餘、于→於），請用搜尋取代檢查。</li>
       <li>保留原有標點、空格、空白行與換行，不重新排版。</li>
       <li>若原文包含繁簡一對多或需依語境判斷的字，單純字形映射可能無法百分之百判定。</li>
       <li>HTML 檔案只轉換標籤之間的文字（含網頁標題）；標籤、屬性（如 alt、title、placeholder）、註解、&lt;script&gt; 與 &lt;style&gt; 內容都維持原樣。</li>
@@ -319,6 +320,24 @@
     '日历':'行事曆','备忘录':'備忘錄','待办事项':'待辦事項','提醒事项':'提醒事項','闹钟':'鬧鐘',
     '计算器':'計算機','手电筒':'手電筒','相册':'相簿','文件管理器':'檔案管理員','文件传输':'檔案傳輸'
   };
+
+  // 字典轉換後常見的「轉過頭」寫法 → 台灣日常寫法。要增減直接改這份清單。
+  const overConversions = {
+    '衚衕': '胡同', '揹': '背', '臺': '台', '祕': '秘', '瞭解': '了解',
+    '傢俱': '家具', '傢具': '家具', '柺子': '拐子', '柺': '枴', '巖': '岩', '獃': '呆', '陞': '升',
+    '譭': '毀', '燬': '毀', '鎗': '槍', '菴': '庵', '淩': '凌', '闇': '暗', '葯': '藥',
+    '絃': '弦', '歎': '嘆', '菓': '果', '耡': '鋤', '榘': '矩', '儁': '俊'
+  };
+  const overPattern = new RegExp('(' + Object.keys(overConversions).join('|') + ')', 'g');
+
+  // 原文本來就寫成這些字的地方（奇數段）原樣保留，只修正轉換產生的。
+  function fixOverConversion(text, opencc) {
+    return text.split(overPattern).map((part, index) => index % 2 ? part : opencc(part)
+      .replace(overPattern, word => overConversions[word])
+      // 打招呼的「喂」：只改句首且後面接標點的，「餵食」「別餵。」不受影響。
+      .replace(/(^|[「『“"\s。！？!?])餵(?=[，,！!？?…～~—])/g, '$1喂')
+    ).join('');
+  }
 
   function setStatus(message) { status.textContent = message; }
 
@@ -1130,8 +1149,7 @@
     // opencc-js 的 to 欄位要使用 locale（tw），不能填配置名稱（例如 s2twp）；
     // 使用 tw 只轉成台灣正體字形，不額外改寫成台灣慣用詞。
     const opencc = OpenCC.Converter({ from: 'cn', to: 'tw' });
-    // 「背」不轉成「揹」；原文本來就有的「揹」原樣保留。
-    const converter = text => text.split('揹').map(part => opencc(part).replace(/揹/g, '背')).join('揹');
+    const converter = text => fixOverConversion(text, opencc);
     const found = new Map();
     const convertText = text => {
       if (!/[^\x00-\x7F]/.test(text)) return text; // 純英數與空白不需轉換
